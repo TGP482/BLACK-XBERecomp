@@ -1,4 +1,6 @@
 #include <algorithm>
+#include <atomic>
+#include <cmath>
 #include <iterator>
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -17,6 +19,7 @@
 #include "common/monitor.h"
 #include "common/mouse_keyboard.h"
 #include "common/options.h"
+#include "core/log.h"
 
 namespace game {
 
@@ -55,6 +58,11 @@ bool Message(void* hwnd, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* resu
                 *result = 0;
                 return true;
             }
+            if (!(lp & kKeyWasDown) && !MenuOpen() && input::TexturesKey(int(wp))) {
+                ToggleTextureReplacement();
+                *result = 0;
+                return true;
+            }
             if (msg == WM_KEYDOWN && wp == VK_ESCAPE && MenuOpen() && !Capturing()) ToggleMenu();
             break;
         case WM_SYSCOMMAND:
@@ -84,30 +92,103 @@ bool Message(void* hwnd, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* resu
     return false;
 }
 
+// A pad that has not reported yet can read its triggers half pressed (Proton, Steam Deck): fire held.
+// A trigger counts once seen released.
+void UpdateTriggerRest(int port, input::Pad& pad) {
+    constexpr uint8_t kReleased = 0x20;
+    constexpr int kLeftTrigger = 6;
+    static std::atomic<uint8_t> rested[4];  // bit 0 left trigger, bit 1 right
+    static std::atomic<bool> logged;
+    if (port < 0 || port > 3) return;
+    if (!pad.connected) {
+        rested[port] = 0;
+        return;
+    }
+    for (int t = 0; t < 2; t++) {
+        uint8_t& value = pad.analog[kLeftTrigger + t];
+        uint8_t bit = uint8_t(1u << t);
+        if (value <= kReleased) rested[port] |= bit;
+        if (rested[port] & bit) continue;
+        if (!logged.exchange(true)) LOGR("input: controller %d trigger pressed before a release, ignored", port + 1);
+        value = 0;
+    }
+}
+
 // port 0 has the keyboard; the game sees no input while the panel is open
+constexpr float kStickMax = 32767.0f;
+
+// The game drops a stick axis inside its own dead zone: the axis is moved so that zone starts where the chosen
+// one does, the identity at the game's own
+int16_t MoveDeadZone(int16_t value, float zone) {
+    float v = std::min(std::fabs(float(value)) / kStickMax, 1.0f);
+    if (v <= zone) return 0;
+    float out = (kGameDeadZone + (v - zone) / (1.0f - zone) * (1.0f - kGameDeadZone)) * kStickMax;
+    return int16_t(std::lround(value < 0 ? -out : out));
+}
+
+void ApplyDeadZone(input::Pad& pad, float zone) {
+    if (zone <= 0.0f || zone == kGameDeadZone) return;
+    for (int16_t* axis : {&pad.lx, &pad.ly, &pad.rx, &pad.ry}) *axis = MoveDeadZone(*axis, zone);
+}
+
 void Pad(int port, input::Pad& pad) {
+    UpdateTriggerRest(port, pad);
     input::SeenPad(pad);
     if (port == 0) pad.connected = true;
+    if (Opt().invert_controller_x) pad.rx = int16_t(-1 - pad.rx);  // not plain negation: -32768 has no positive
+    ApplyDeadZone(pad, Opt().controller_dead_zone);
     if (app::MenuOpen()) pad = input::Pad{.connected = pad.connected};
     else if (port == 0) input::Keyboard(pad);
 }
 
-// no vibration while the keyboard and mouse are in use
+// the vibration at the rumble intensity, none while the keyboard and mouse are in use
 void Rumble(int port, uint16_t& left, uint16_t& right) {
-    if (port != 0 || !input::KeyboardActive()) return;
-    left = 0;
-    right = 0;
+    uint32_t percent = std::clamp(Opt().rumble_intensity, 10u, 200u);
+    if (port == 0 && input::KeyboardActive()) percent = 0;
+    left = uint16_t(std::min(left * percent / 100, 0xFFFFu));  // past 100% the motors saturate
+    right = uint16_t(std::min(right * percent / 100, 0xFFFFu));
 }
+
+// the Windows display language when the game has it, else English
+std::string SystemLanguage() {
+    switch (PRIMARYLANGID(GetUserDefaultUILanguage())) {
+        case LANG_FRENCH: return "fra";
+        case LANG_GERMAN: return "deu";
+        case LANG_ITALIAN: return "ita";
+        case LANG_SPANISH: return "esp";
+        default: return "int";
+    }
+}
+
+float ReadFloat(const toml::table& t, const char* key, float fallback) {
+    return float(t[key].value_or(double(fallback)));
+}
+
+bool g_settings_read = false;  // Load ran: there was a settings file
 
 // what the options list cannot hold
 void Load(const void* table) {
     const toml::table& t = *static_cast<const toml::table*>(table);
     Options& o = Opt();
+    g_settings_read = true;
+    app::Get().custom_textures = t["custom_textures"].value_or(kCustomTexturesDefault);
     o.monitor = t["monitor"].value_or(o.monitor);
-    o.mouse_sensitivity = float(t["mouse_sensitivity"].value_or(double(o.mouse_sensitivity)));
+    o.mouse_sensitivity = ReadFloat(t, "mouse_sensitivity", o.mouse_sensitivity);
+    // absent in files from before the split: the one sensitivity they had
+    o.mouse_vertical_sensitivity = ReadFloat(t, "mouse_vertical_sensitivity", o.mouse_sensitivity);
+    o.aim_horizontal_sensitivity = ReadFloat(t, "aim_horizontal_sensitivity", o.aim_horizontal_sensitivity);
+    o.aim_vertical_sensitivity = ReadFloat(t, "aim_vertical_sensitivity", o.aim_vertical_sensitivity);
+    o.controller_sensitivity = ReadFloat(t, "controller_sensitivity", o.controller_sensitivity);
+    o.controller_vertical_sensitivity = ReadFloat(t, "controller_vertical_sensitivity", o.controller_sensitivity);
+    o.controller_aim_horizontal_sensitivity =
+        ReadFloat(t, "controller_aim_horizontal_sensitivity", o.controller_aim_horizontal_sensitivity);
+    o.controller_aim_vertical_sensitivity =
+        ReadFloat(t, "controller_aim_vertical_sensitivity", o.controller_aim_vertical_sensitivity);
+    o.controller_dead_zone = ReadFloat(t, "controller_dead_zone", o.controller_dead_zone);
+    o.gyro.sensitivity = float(t["gyro_sensitivity"].value_or(double(o.gyro.sensitivity)));
     std::string language = t["language"].value_or(o.language);
     bool known = std::find(std::begin(kLanguages), std::end(kLanguages), language) != std::end(kLanguages);
-    if (known) o.language = language;
+    if (known || language == "auto") o.language = language;
     if (const toml::table* keys = t["keys"].as_table())
         for (auto&& [id, value] : *keys)
             if (auto v = value.value<std::string>()) o.keys[std::string(id.str())] = *v;
@@ -115,6 +196,10 @@ void Load(const void* table) {
 
 // after the settings load, before boot
 void Init() {
+    if (!g_settings_read) {
+        app::Get().custom_textures = kCustomTexturesDefault;
+        app::Get().fps_cap = app::kFpsCapRefresh;
+    }
     BootLanguage();  // latched before the panel can change the setting
     input::LoadBindings();
     audio::SetOutputMode(Opt().audio_output);
@@ -125,6 +210,15 @@ void Save(void* table) {
     const Options& o = Opt();
     t.insert("monitor", o.monitor);
     t.insert("mouse_sensitivity", double(o.mouse_sensitivity));
+    t.insert("mouse_vertical_sensitivity", double(o.mouse_vertical_sensitivity));
+    t.insert("aim_horizontal_sensitivity", double(o.aim_horizontal_sensitivity));
+    t.insert("aim_vertical_sensitivity", double(o.aim_vertical_sensitivity));
+    t.insert("controller_sensitivity", double(o.controller_sensitivity));
+    t.insert("controller_vertical_sensitivity", double(o.controller_vertical_sensitivity));
+    t.insert("controller_aim_horizontal_sensitivity", double(o.controller_aim_horizontal_sensitivity));
+    t.insert("controller_aim_vertical_sensitivity", double(o.controller_aim_vertical_sensitivity));
+    t.insert("controller_dead_zone", double(o.controller_dead_zone));
+    t.insert("gyro_sensitivity", double(o.gyro.sensitivity));
     t.insert("language", o.language);
     toml::table keys;
     for (const auto& [id, value] : o.keys) keys.insert(id, value);
@@ -138,8 +232,10 @@ Options& Opt() {
     return o;
 }
 
+std::string ResolveLanguage(const std::string& setting) { return setting == "auto" ? SystemLanguage() : setting; }
+
 const std::string& BootLanguage() {
-    static const std::string language = Opt().language;
+    static const std::string language = ResolveLanguage(Opt().language);
     return language;
 }
 
@@ -159,8 +255,11 @@ const app::GameInfo app::kGame = {
                 {"fps_counter", &game::Opt().fps_counter, nullptr},
                 {"reload_blur", &game::Opt().reload_blur, nullptr},
                 {"fmv_scale", nullptr, &game::Opt().fmv_scale},
+                {"colour_blind", nullptr, &game::Opt().colour_blind},
                 {"hdr_output", &game::Opt().hdr_output, nullptr},
                 {"invert_mouse", &game::Opt().invert_mouse, nullptr},
+                {"invert_mouse_x", &game::Opt().invert_mouse_x, nullptr},
+                {"invert_controller_x", &game::Opt().invert_controller_x, nullptr},
                 {"hold_aim", &game::Opt().hold_aim, nullptr},
                 {"walk_speed", nullptr, &game::Opt().walk_speed},
                 {"fov", nullptr, &game::Opt().fov},
@@ -171,6 +270,15 @@ const app::GameInfo app::kGame = {
                 {"ambient_occlusion", nullptr, &game::Opt().ambient_occlusion},
                 {"viewmodel_fov", nullptr, &game::Opt().viewmodel_fov},
                 {"audio_output", nullptr, &game::Opt().audio_output},
+                {"controller_hold_aim", &game::Opt().controller_hold_aim, nullptr},
+                {"aim_assist", &game::Opt().aim_assist, nullptr},
+                {"rumble_intensity", nullptr, &game::Opt().rumble_intensity},
+                {"gyro_aiming", &game::Opt().gyro.enabled, nullptr},
+                {"gyro_axis", nullptr, &game::Opt().gyro.axis},
+                {"gyro_button", nullptr, &game::Opt().gyro.button},
+                {"gyro_button_mode", nullptr, &game::Opt().gyro.button_mode},
+                {"gyro_recenter_button", nullptr, &game::Opt().gyro.recenter_button},
+                {"menu_animations", &game::Opt().menu_animations, nullptr},
                 {"infinite_ammo", &game::Opt().infinite_ammo, nullptr},
                 {"rapid_fire", nullptr, &game::Opt().rapid_fire},
                 {"no_recoil", &game::Opt().no_recoil, nullptr},

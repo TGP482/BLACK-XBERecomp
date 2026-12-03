@@ -182,13 +182,26 @@ uint32_t RowOf(const Place& at, const Voice& v, uint32_t c, uint32_t bin) {
     return kDry;
 }
 
-// the speaker a bin plays on: bins 0 to 5 are the speakers, the crosstalk bins join the front and back pairs
-static_assert(audio::Centre == 2 && audio::Sub == 3 && audio::BackRight == 5);
+// The speaker each mix bin reaches. Bins 0 to 5 are the speakers, the crosstalk bins join the front and back pairs.
+// Black's effects image adds bins 19 to 24 to FL FR BL BR C LFE (effects 7 to 12) and bins 25 and 13 to 16 to
+// FL FR BL BR C inverted (effects 2 to 6), with the filters the game sets at boot (0xB8950 through SetEffectData).
+// The game's pan law sends a negative gain to the inverted bins (0x8D480). The rest are effect sends.
+constexpr int8_t kNoSpeaker = -1;
+constexpr int8_t kBinSpeaker[32] = {
+    audio::FrontLeft, audio::FrontRight, audio::Centre, audio::Sub, audio::BackLeft, audio::BackRight,
+    audio::FrontLeft, audio::FrontRight, audio::BackLeft, audio::BackRight,
+    kNoSpeaker, kNoSpeaker, kNoSpeaker,
+    audio::FrontRight, audio::BackLeft, audio::BackRight, audio::Centre,
+    kNoSpeaker, kNoSpeaker,
+    audio::FrontLeft, audio::FrontRight, audio::BackLeft, audio::BackRight, audio::Centre, audio::Sub,
+    audio::FrontLeft,
+    kNoSpeaker, kNoSpeaker, kNoSpeaker, kNoSpeaker, kNoSpeaker, kNoSpeaker};
+constexpr uint32_t kInvertedBins = 1u << 13 | 1u << 14 | 1u << 15 | 1u << 16 | 1u << 25;
+
+// slots that reach one speaker add up, as the voice processor and the effects add into the bins
 void PlaceBin(uint32_t bin, float x, float g[kOuts]) {
-    static const audio::Speaker kCrosstalk[4] = {audio::FrontLeft, audio::FrontRight, audio::BackLeft,
-                                                 audio::BackRight};
-    uint32_t to = bin < kCrosstalkFrontLeft ? bin : kCrosstalk[bin - kCrosstalkFrontLeft];
-    g[to] = std::max(g[to], x);
+    bool inverted = kInvertedBins >> bin & 1;
+    g[kBinSpeaker[bin]] += inverted ? -x : x;
 }
 
 // Gain of each row on host left and right and into the reverb.
@@ -203,7 +216,12 @@ Gains Levels(const Voice& v, const Place& at) {
     uint32_t step = v.channels == 1 ? 1 : 2;
     bool speakers = false;
     // muted speaker bins do not count: such a voice is heard through its effect send
-    for (uint32_t s = 0; s < n; s++) speakers |= bin[s] < 10 && bin[s] != 3 && v.bin_mb[bin[s]] > -10000;
+    for (uint32_t s = 0; s < n; s++) {
+        uint32_t b = bin[s];
+        int8_t to = kBinSpeaker[b];
+        bool speaker = to != kNoSpeaker && to != audio::Sub;
+        speakers |= speaker && v.bin_mb[b] > -10000;
+    }
     Gains g;
     for (uint32_t c = 0; c < v.channels && c < 2; c++) {
         for (uint32_t s = c; s < per && s < n; s += step) {
@@ -214,7 +232,7 @@ Gains Levels(const Voice& v, const Place& at) {
                 g.send[r] += std::ldexp(x, -g_bin_headroom[b]);
                 continue;
             }
-            if (speakers && b > 9) continue;  // other effect sends
+            if (speakers && kBinSpeaker[b] == kNoSpeaker) continue;  // other effect sends
             float* row = g.out[r];
             if (speakers) {
                 PlaceBin(b, x, row);
@@ -395,6 +413,8 @@ void MixVoice(Voice& v, float* out, float* send, uint32_t frames) {
         float s[kRows];
         bool more = v.stream ? StreamFrame(v, s) : BufferFrame(v, region, s);
         if (!more) break;
+        // before the ears, the bins and the reverb send, as the voice processor does
+        v.filter.Run(s, v.channels);
         s[kDry] = s[0];
         if (ears) {
             v.itd += itd_step;
@@ -460,12 +480,27 @@ constexpr uint32_t kWfxBits = 14;
 
 void ReadFormat(Voice& v, uint32_t wfx) {
     if (!wfx) return;
+    v.filter.Reset();
     v.tag = R16(wfx);
     v.channels = std::max<uint16_t>(R16(wfx + kWfxChannels), 1);
     v.rate = R32(wfx + kWfxRate);
     v.align = std::max<uint16_t>(R16(wfx + kWfxBlockAlign), 1);
     v.bits = R16(wfx + kWfxBits);
     if (v.tag != kFormatPcm && v.tag != kFormatXboxAdpcm) LOG_FIRST(8, "dsound: format tag %X not supported", v.tag);
+}
+
+// DSFILTERDESC: mode, PEQ Q, four coefficients. Null resends the last one (XDK 0x21F205), so nothing changes
+constexpr uint32_t kFilterDescMode = 0;
+constexpr uint32_t kFilterDescCoefficients = 8;
+
+uint32_t SetFilter(Voice& v, uint32_t desc) {
+    if (!desc) return 0;
+    uint32_t mode = R32(desc + kFilterDescMode) & 3;
+    uint32_t coefficients[4];
+    for (int i = 0; i < 4; i++) coefficients[i] = R32(desc + kFilterDescCoefficients + i * 4);
+    bool applied = v.filter.Set(mode, coefficients, v.is3d, v.channels);
+    if (!applied) LOG_FIRST(8, "dsound: filter mode %u not supported", mode);
+    return 0;
 }
 
 // DSMIXBINS: count, then a pointer to (bin, volume) pairs of 8 bytes

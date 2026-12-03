@@ -24,6 +24,7 @@
 
 #include "app/app.h"
 #include "audio/output.h"
+#include "common/gyro.h"
 #include "common/menu.h"
 #include "common/monitor.h"
 #include "common/mouse_keyboard.h"
@@ -60,18 +61,23 @@ constexpr std::pair<ImGuiCol, ImVec4> kPanelColors[] = {
 
 constexpr uint32_t kAnisoValues[] = {0, 2, 4, 8, 16};
 const char* const kAnisoNames[] = {"GAME DEFAULT", "2x", "4x", "8x", "16x"};
-constexpr uint32_t kDistances[] = {1, 2, 4, 8};
-const char* const kDistanceNames[] = {"GAME DEFAULT", "2x", "4x", "8x"};
+constexpr uint32_t kDistances[] = {1, 2, 4, 8, 12, 16};
+const char* const kDistanceNames[] = {"GAME DEFAULT", "2x", "4x", "8x", "12x", "16x"};
 constexpr uint32_t kMsaaValues[] = {0, 2, 4, 8};
 const char* const kMsaaNames[] = {"OFF", "2x", "4x", "8x"};
 constexpr uint32_t kAoValues[] = {0, 1, 2};
 const char* const kAoNames[] = {"OFF", "SSAO", "GTAO"};
 constexpr uint32_t kFmvScales[] = {0, 1};
 const char* const kFmvScaleNames[] = {"FILL", "4:3"};
+constexpr uint32_t kColourBlindModes[] = {0, 1, 2, 3};
+const char* const kColourBlindNames[] = {"OFF", "PROTANOPIA", "DEUTERANOPIA", "TRITANOPIA"};
+constexpr uint32_t kDumpFormats[] = {0, 1};
+const char* const kDumpFormatNames[] = {"PNG", "DDS"};
 constexpr uint32_t kAudioOutputs[] = {audio::kOutputAuto, audio::kOutputMono, audio::kOutputStereo,
                                       audio::kOutputSurround};
 const char* const kAudioOutputNames[] = {"AUTOMATIC", "MONO", "2.0 STEREO", "5.1 SURROUND"};
-const char* const kLanguageNames[] = {"ENGLISH", "FRENCH", "GERMAN", "ITALIAN", "SPANISH"};  // as game::kLanguages
+// "auto" then game::kLanguages
+const char* const kLanguageNames[] = {"AUTOMATIC", "ENGLISH", "FRENCH", "GERMAN", "ITALIAN", "SPANISH"};
 constexpr uint32_t kFpsCaps[] = {30, 60, 75, 90, 120, 144, 165, 240, 360, kFpsCapRefresh, 0};
 
 int StepIndex(int index, int step, int count) {
@@ -228,8 +234,13 @@ void Changed(bool display) {
 enum RowId { kDisplayMode, kResolution, kRenderResolution, kMaxFps, kVsync, kFpsCounter, kAniso, kReloadBlur,
              kSkipIntros, kSensitivity, kInvertMouse, kWalkSpeed, kFov, kViewmodelFov, kHoldAim, kDrawDistance, kMsaa,
              kAmbientOcclusion, kAudioOutput, kHdrOutput, kMonitor, kLanguage, kSmaa,
-             kPauseOnFocusLoss, kFmvScale, kInfiniteAmmo, kRapidFire, kNoRecoil, kGameSpeed, kGodMode, kOneHitKill,
-             kInfiniteGrenades };
+             kPauseOnFocusLoss, kFmvScale,
+             kControllerHoldAim, kControllerSensitivity, kRumbleIntensity, kMenuAnimations,
+             kGyroAiming, kGyroSensitivity, kAimAssist, kGyroAxis, kGyroButton, kGyroButtonMode, kGyroRecenter,
+             kGyroCalibrate, kColourBlind, kSensitivityVertical, kAimHorizontal, kAimVertical, kInvertMouseX,
+             kControllerVertical, kPadAimHorizontal, kPadAimVertical, kInvertPadX, kTextureReplacement,
+             kTextureDumping, kDumpFormat, kDeadZone, kInfiniteAmmo, kRapidFire, kNoRecoil, kGameSpeed, kGodMode,
+             kOneHitKill, kInfiniteGrenades };
 
 using rows::Kind;
 using rows::Row;
@@ -247,18 +258,24 @@ constexpr Row kSettingsRows[] = {
     {Kind::Value, kMaxFps, "MAX FRAME RATE"},
     {Kind::Value, kFpsCounter, "FPS COUNTER"},
     {Kind::Value, kFmvScale, "FMV SCALE"},
+    {Kind::Value, kColourBlind, "COLOUR BLIND MODE"},
     {Kind::Heading, -1, "GRAPHICS"},
+    {Kind::Value, kAmbientOcclusion, "AMBIENT OCCLUSION"},
     {Kind::Value, kMsaa, "MSAA"},
     {Kind::Value, kSmaa, "SMAA"},
     {Kind::Value, kAniso, "ANISOTROPIC FILTERING"},
     {Kind::Value, kDrawDistance, "DRAW DISTANCE"},
-    {Kind::Value, kAmbientOcclusion, "AMBIENT OCCLUSION"},
     {Kind::Value, kReloadBlur, "RELOAD BLUR"},
     {Kind::Heading, -1, "GENERAL"},
     {Kind::Value, kSkipIntros, "SKIP INTROS"},
+    {Kind::Value, kMenuAnimations, "MENU ANIMATIONS"},
     {Kind::Value, kPauseOnFocusLoss, "PAUSE ON FOCUS LOSS"},
     {Kind::Value, kLanguage, "LANGUAGE"},
     {Kind::Value, kAudioOutput, "AUDIO OUTPUT"},
+    {Kind::Heading, -1, "TEXTURES"},
+    {Kind::Value, kTextureReplacement, "TEXTURE REPLACEMENT"},
+    {Kind::Value, kTextureDumping, "TEXTURE DUMPING"},
+    {Kind::Value, kDumpFormat, "DUMP FORMAT"},
 };
 
 // a page of its own, apart from the recomp's settings
@@ -278,8 +295,12 @@ constexpr Row kCheatRows[] = {
 const std::vector<Row>& InputRows() {
     static const std::vector<Row> list = [] {
         std::vector<Row> out = {{Kind::Heading, -1, "MOUSE"},
-                                {Kind::Value, kSensitivity, "MOUSE SENSITIVITY"},
-                                {Kind::Value, kInvertMouse, "INVERT LOOK"},
+                                {Kind::Value, kSensitivity, "HORIZONTAL SENSITIVITY"},
+                                {Kind::Value, kSensitivityVertical, "VERTICAL SENSITIVITY"},
+                                {Kind::Value, kAimHorizontal, "AIM HORIZONTAL SENSITIVITY"},
+                                {Kind::Value, kAimVertical, "AIM VERTICAL SENSITIVITY"},
+                                {Kind::Value, kInvertMouseX, "INVERT X AXIS"},
+                                {Kind::Value, kInvertMouse, "INVERT Y AXIS"},
                                 {Kind::Value, kHoldAim, "HOLD TO AIM"},
                                 {Kind::Heading, -1, "KEYBOARD"}};
         size_t count = 0;
@@ -291,6 +312,27 @@ const std::vector<Row>& InputRows() {
     return list;
 }
 
+constexpr Row kControllerRows[] = {
+    {Kind::Heading, -1, "GENERAL"},
+    {Kind::Value, kControllerSensitivity, "HORIZONTAL SENSITIVITY"},
+    {Kind::Value, kControllerVertical, "VERTICAL SENSITIVITY"},
+    {Kind::Value, kPadAimHorizontal, "AIM HORIZONTAL SENSITIVITY"},
+    {Kind::Value, kPadAimVertical, "AIM VERTICAL SENSITIVITY"},
+    {Kind::Value, kInvertPadX, "INVERT X AXIS"},
+    {Kind::Value, kControllerHoldAim, "HOLD TO AIM"},
+    {Kind::Value, kAimAssist, "AIM ASSIST"},
+    {Kind::Value, kDeadZone, "DEADZONE"},
+    {Kind::Value, kRumbleIntensity, "RUMBLE INTENSITY"},
+    {Kind::Heading, -1, "GYRO"},
+    {Kind::Value, kGyroAiming, "GYRO AIMING"},
+    {Kind::Value, kGyroSensitivity, "GYRO SENSITIVITY"},
+    {Kind::Value, kGyroAxis, "GYRO AXIS"},
+    {Kind::Value, kGyroButton, "GYRO BUTTON"},
+    {Kind::Value, kGyroButtonMode, "GYRO BUTTON MODE"},
+    {Kind::Value, kGyroRecenter, "RECENTER BUTTON"},
+    {Kind::Value, kGyroCalibrate, "CALIBRATE GYRO"},
+};
+
 // the setting an ON / OFF row flips, nullptr for any other row
 bool* ToggleFlag(Settings& s, int id) {
     game::Options& o = game::Opt();
@@ -301,9 +343,17 @@ bool* ToggleFlag(Settings& s, int id) {
         case kReloadBlur: return &o.reload_blur;
         case kSmaa: return &o.smaa;
         case kSkipIntros: return &o.skip_intros;
+        case kMenuAnimations: return &o.menu_animations;
         case kPauseOnFocusLoss: return &o.pause_on_focus_loss;
         case kInvertMouse: return &o.invert_mouse;
+        case kInvertMouseX: return &o.invert_mouse_x;
+        case kTextureReplacement: return &s.custom_textures;
+        case kTextureDumping: return &s.dump_textures;
+        case kInvertPadX: return &o.invert_controller_x;
         case kHoldAim: return &o.hold_aim;
+        case kControllerHoldAim: return &o.controller_hold_aim;
+        case kGyroAiming: return &o.gyro.enabled;
+        case kAimAssist: return &o.aim_assist;
         case kInfiniteAmmo: return &o.infinite_ammo;
         case kNoRecoil: return &o.no_recoil;
         case kGodMode: return &o.god_mode;
@@ -424,6 +474,16 @@ bool StepDisplayRow(int id, int step, Settings& s, char (&text)[64]) {
         case kFmvScale:
             std::snprintf(text, sizeof(text), "%s", kFmvScaleNames[StepTable(kFmvScales, o.fmv_scale, step)]);
             return true;
+        case kColourBlind: {
+            int mode = StepTable(kColourBlindModes, o.colour_blind, step);
+            std::snprintf(text, sizeof(text), "%s", kColourBlindNames[mode]);
+            return true;
+        }
+        case kDumpFormat: {
+            int format = StepTable(kDumpFormats, s.texture_dump_format, step);
+            std::snprintf(text, sizeof(text), "%s", kDumpFormatNames[format]);
+            return true;
+        }
         case kFov:
             if (step) o.fov = uint32_t(StepRange(int(o.fov), kFovMin, kFovMax, 1, step));
             FovText(o.fov, text);
@@ -465,20 +525,94 @@ bool StepGraphicsRow(int id, int step, Settings& s, char (&text)[64]) {
     }
 }
 
-// the general, mouse and keyboard rows that are no ON / OFF, stepped first
+// 0.1 to 20.0 in steps of 0.1, shown as five times the stored value so the game's own reads 5.0
+void StepSensitivity(float& value, int step, char (&text)[64]) {
+    int shown = std::clamp(int(std::lround(value * 50.0f)), 1, 200);
+    if (step) {
+        shown = StepRange(shown, 1, 200, 1, step);
+        value = float(shown) / 50.0f;
+    }
+    std::snprintf(text, sizeof(text), "%.1f", float(shown) / 10.0f);
+}
+
+// 0.1 to 5.0 in steps of 0.1
+void StepGyroSensitivity(float& value, int step, char (&text)[64]) {
+    if (step) {
+        int tenths = StepRange(int(std::lround(value * 10.0f)), 1, 50, 1, step);
+        value = float(tenths) / 10.0f;
+    }
+    std::snprintf(text, sizeof(text), "%.1f", value);
+}
+
+// the setting of kLanguageNames[i]
+const char* LanguageCode(int i) { return i ? game::kLanguages[i - 1] : "auto"; }
+
+// one of names, stepped first
+template <size_t N>
+void StepName(uint32_t& value, const char* const (&names)[N], int step, char (&text)[64]) {
+    value = uint32_t(StepIndex(int(std::min<size_t>(value, N - 1)), step, int(N)));
+    std::snprintf(text, sizeof(text), "%s", names[value]);
+}
+
+// the setting a sensitivity row steps, nullptr for any other row
+float* Sensitivity(game::Options& o, int id) {
+    switch (id) {
+        case kSensitivity: return &o.mouse_sensitivity;
+        case kSensitivityVertical: return &o.mouse_vertical_sensitivity;
+        case kAimHorizontal: return &o.aim_horizontal_sensitivity;
+        case kAimVertical: return &o.aim_vertical_sensitivity;
+        case kControllerSensitivity: return &o.controller_sensitivity;
+        case kControllerVertical: return &o.controller_vertical_sensitivity;
+        case kPadAimHorizontal: return &o.controller_aim_horizontal_sensitivity;
+        case kPadAimVertical: return &o.controller_aim_vertical_sensitivity;
+        case kGyroSensitivity: return &o.gyro.sensitivity;
+        default: return nullptr;
+    }
+}
+
+// the general, mouse and keyboard and controller rows that are no ON / OFF, stepped first
 void StepInputRow(int id, int step, char (&text)[64]) {
     game::Options& o = game::Opt();
+    if (float* sensitivity = Sensitivity(o, id)) {
+        if (id == kGyroSensitivity) StepGyroSensitivity(*sensitivity, step, text);
+        else StepSensitivity(*sensitivity, step, text);
+        return;
+    }
     switch (id) {
+        case kDeadZone: {
+            float zone = o.controller_dead_zone > 0.0f ? o.controller_dead_zone : game::kGameDeadZone;
+            // 0.1 to 1.0 in steps of 0.1
+            if (step) o.controller_dead_zone = float(StepRange(int(std::lround(zone * 10.0f)), 1, 10, 1, step)) / 10.0f;
+            if (o.controller_dead_zone == 0.0f) {
+                std::snprintf(text, sizeof(text), "%.1f (DEFAULT)", game::kGameDeadZone);
+            } else {
+                std::snprintf(text, sizeof(text), "%.1f", o.controller_dead_zone);
+            }
+            break;
+        }
         case kAudioOutput:
             std::snprintf(text, sizeof(text), "%s", kAudioOutputNames[StepTable(kAudioOutputs, o.audio_output, step)]);
             break;
-        case kSensitivity:
-            // 0.1 to 5.0 in steps of 0.1
-            if (step) {
-                int tenths = StepRange(int(std::lround(o.mouse_sensitivity * 10.0f)), 1, 50, 1, step);
-                o.mouse_sensitivity = float(tenths) / 10.0f;
-            }
-            std::snprintf(text, sizeof(text), "%.1f", o.mouse_sensitivity);
+        case kGyroAxis:
+            StepName(o.gyro.axis, gyro::kAxisNames, step, text);
+            break;
+        case kGyroButton:
+            StepName(o.gyro.button, gyro::kButtonNames, step, text);
+            break;
+        case kGyroButtonMode:
+            StepName(o.gyro.button_mode, gyro::kButtonModeNames, step, text);
+            break;
+        case kGyroRecenter:
+            StepName(o.gyro.recenter_button, gyro::kButtonNames, step, text);
+            break;
+        case kGyroCalibrate:
+            if (step) gyro::StartCalibration();
+            std::snprintf(text, sizeof(text), "%s", gyro::Calibrating() ? "KEEP STILL" : "START");
+            break;
+        case kRumbleIntensity:
+            // 10% to 200% in steps of 10
+            if (step) o.rumble_intensity = uint32_t(StepRange(int(o.rumble_intensity), 10, 200, 10, step));
+            std::snprintf(text, sizeof(text), "%u%%", o.rumble_intensity);
             break;
         case kWalkSpeed:
             // 10% to 100% in steps of 5
@@ -486,14 +620,15 @@ void StepInputRow(int id, int step, char (&text)[64]) {
             std::snprintf(text, sizeof(text), "%u%%", o.walk_speed);
             break;
         case kLanguage: {
-            int count = int(std::size(game::kLanguages));
+            int count = int(std::size(kLanguageNames));
             int i = 0;
-            while (i < count - 1 && o.language != game::kLanguages[i]) i++;
+            while (i < count - 1 && o.language != LanguageCode(i)) i++;
             if (step) {
                 i = StepIndex(i, step, count);
-                o.language = game::kLanguages[i];
+                o.language = LanguageCode(i);
             }
-            const char* format = o.language == game::BootLanguage() ? "%s" : "%s (RESTART)";
+            bool restart = game::ResolveLanguage(o.language) != game::BootLanguage();
+            const char* format = restart ? "%s (RESTART)" : "%s";
             std::snprintf(text, sizeof(text), format, kLanguageNames[i]);
             break;
         }
@@ -544,49 +679,74 @@ std::string KeyText(std::string keys) {
 }
 
 // as options_menu.cpp's captions
-const char* const kPages[] = {"RECOMP SETTINGS", "MOUSE AND KEYBOARD", "CHEATS"};
+const char* const kPages[] = {"RECOMP SETTINGS", "MOUSE AND KEYBOARD", "CONTROLLER", "CHEATS"};
 constexpr int kSettingsPage = 0;
 constexpr int kKeyboardPage = 1;
-constexpr int kCheatsPage = 2;
+constexpr int kControllerPage = 2;
+constexpr int kCheatsPage = 3;
+
+// the MOUSE AND KEYBOARD page's values, its binds aside
+void CopyKeyboardValues(game::Options& to, const game::Options& from) {
+    to.mouse_sensitivity = from.mouse_sensitivity;
+    to.mouse_vertical_sensitivity = from.mouse_vertical_sensitivity;
+    to.aim_horizontal_sensitivity = from.aim_horizontal_sensitivity;
+    to.aim_vertical_sensitivity = from.aim_vertical_sensitivity;
+    to.invert_mouse = from.invert_mouse;
+    to.invert_mouse_x = from.invert_mouse_x;
+    to.hold_aim = from.hold_aim;
+    to.walk_speed = from.walk_speed;
+}
+
+// the CHEATS page's values
+void CopyCheatValues(game::Options& to, const game::Options& from) {
+    to.infinite_ammo = from.infinite_ammo;
+    to.rapid_fire = from.rapid_fire;
+    to.no_recoil = from.no_recoil;
+    to.game_speed = from.game_speed;
+    to.god_mode = from.god_mode;
+    to.one_hit_kill = from.one_hit_kill;
+    to.infinite_grenades = from.infinite_grenades;
+}
+
+void CopyControllerValues(game::Options& to, const game::Options& from) {
+    to.controller_hold_aim = from.controller_hold_aim;
+    to.aim_assist = from.aim_assist;
+    to.controller_sensitivity = from.controller_sensitivity;
+    to.controller_vertical_sensitivity = from.controller_vertical_sensitivity;
+    to.controller_aim_horizontal_sensitivity = from.controller_aim_horizontal_sensitivity;
+    to.controller_aim_vertical_sensitivity = from.controller_aim_vertical_sensitivity;
+    to.invert_controller_x = from.invert_controller_x;
+    to.controller_dead_zone = from.controller_dead_zone;
+    to.rumble_intensity = from.rumble_intensity;
+    to.gyro = from.gyro;
+}
 
 void RestoreDefaults(int page) {
     game::Options& o = game::Opt();
     if (page == kCheatsPage) {
-        game::Options none;
-        o.infinite_ammo = none.infinite_ammo;
-        o.rapid_fire = none.rapid_fire;
-        o.no_recoil = none.no_recoil;
-        o.game_speed = none.game_speed;
-        o.god_mode = none.god_mode;
-        o.one_hit_kill = none.one_hit_kill;
-        o.infinite_grenades = none.infinite_grenades;
-        Changed(false);
+        CopyCheatValues(o, game::Options{});
+        Save();
+        return;
+    }
+    if (page == kControllerPage) {
+        CopyControllerValues(o, game::Options{});
+        Save();
         return;
     }
     if (page == kKeyboardPage) {
-        o.mouse_sensitivity = game::Options{}.mouse_sensitivity;
-        o.invert_mouse = false;
-        o.hold_aim = true;
-        o.walk_speed = game::Options{}.walk_speed;
+        CopyKeyboardValues(o, game::Options{});
         input::ResetBindings();
         return;
     }
     game::Options keep = o;
     Get() = Settings{};
+    Get().custom_textures = game::kCustomTexturesDefault;
+    Get().fps_cap = kFpsCapRefresh;
     o = game::Options{};
-    o.mouse_sensitivity = keep.mouse_sensitivity;
-    o.invert_mouse = keep.invert_mouse;
-    o.hold_aim = keep.hold_aim;
-    o.walk_speed = keep.walk_speed;
+    CopyKeyboardValues(o, keep);
+    CopyControllerValues(o, keep);
+    CopyCheatValues(o, keep);  // the CHEATS page has its own RESTORE DEFAULTS
     o.keys = keep.keys;
-    // the cheats page has its own defaults
-    o.infinite_ammo = keep.infinite_ammo;
-    o.rapid_fire = keep.rapid_fire;
-    o.no_recoil = keep.no_recoil;
-    o.game_speed = keep.game_speed;
-    o.god_mode = keep.god_mode;
-    o.one_hit_kill = keep.one_hit_kill;
-    o.infinite_grenades = keep.infinite_grenades;
     Changed(true);
 }
 
@@ -820,52 +980,7 @@ void DrawPanel() {
     ImGui::PopStyleColor(int(std::size(kPanelColors)));
 }
 
-// the game window's monitor's refresh rate, read again each second (a mode change, a move to another monitor); 0
-// when unreadable
-uint32_t RefreshRate() {
-    static uint32_t rate = 0;
-    static ULONGLONG next = 0;
-    ULONGLONG now = GetTickCount64();
-    if (now < next) return rate;
-    next = now + 1000;
-    MONITORINFOEXW mi{};
-    mi.cbSize = sizeof(mi);
-    DEVMODEW mode{};
-    mode.dmSize = sizeof(mode);
-    HMONITOR monitor = MonitorFromWindow(static_cast<HWND>(Window()), MONITOR_DEFAULTTOPRIMARY);
-    bool read = GetMonitorInfoW(monitor, &mi) && EnumDisplaySettingsW(mi.szDevice, ENUM_CURRENT_SETTINGS, &mode);
-    rate = read && mode.dmDisplayFrequency > 1 ? mode.dmDisplayFrequency : 0;
-    return rate;
-}
-
-// as app::Pace, at this cap
-void PaceAt(uint32_t cap) {
-    using clock = std::chrono::steady_clock;
-    static clock::time_point next = clock::now();
-    auto now = clock::now();
-    if (!cap) {
-        next = now;
-        return;
-    }
-    auto period = std::chrono::nanoseconds(1000000000ull / cap);
-    next += period;
-    if (next < now - period) next = now;
-    while (clock::now() + std::chrono::milliseconds(2) < next) Sleep(1);
-    while (clock::now() < next) std::this_thread::yield();
-}
-
 }  // namespace
-
-void PaceFrame() {
-    if (Get().fps_cap != kFpsCapRefresh) {
-        Pace();
-        return;
-    }
-    // a few under, so a variable refresh display stays in its range and vsync never waits a whole refresh
-    constexpr uint32_t kRefreshMargin = 3;
-    uint32_t rate = RefreshRate();
-    PaceAt(rate > kRefreshMargin ? rate - kRefreshMargin : 0);
-}
 
 const rows::Row* rows::Page(int page, size_t* count) {
     if (page == kCheatsPage) {
@@ -875,6 +990,10 @@ const rows::Row* rows::Page(int page, size_t* count) {
     if (page == kKeyboardPage) {
         *count = InputRows().size();
         return InputRows().data();
+    }
+    if (page == kControllerPage) {
+        *count = std::size(kControllerRows);
+        return kControllerRows;
     }
     static const std::vector<Row> rows = [] {
         std::vector<Row> out(std::begin(kSettingsRows), std::end(kSettingsRows));
@@ -891,13 +1010,16 @@ std::string rows::Value(const Row& row, int step) {
 
 void rows::Defaults(int page) { RestoreDefaults(page); }
 
-bool rows::Restorable(int page) { return page == kKeyboardPage || page == kCheatsPage; }
-
 bool rows::Enabled(const Row& row) { return row.kind != Kind::Value || !Greyed(row.id); }
 
 bool MenuOpen() { return g_open.load(std::memory_order_relaxed); }
 
 bool Capturing() { return g_capture >= 0; }
+
+void ToggleTextureReplacement() {
+    Get().custom_textures = !Get().custom_textures;
+    Changed(false);
+}
 
 void ToggleMenu() {
     bool open = !MenuOpen();
