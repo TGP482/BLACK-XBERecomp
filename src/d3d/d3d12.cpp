@@ -35,7 +35,9 @@
 #include "common/options.h"
 #include "core/diag.h"
 #include "core/log.h"
+#include "common/weapon_pack.h"
 #include "d3d/occlusion.h"
+#include "d3d/weapon_draw.h"
 #include "d3d/smaa_shader.h"
 #include "d3d/smaa_textures.h"
 #include "gpu/backend.h"
@@ -477,6 +479,39 @@ D3D12_RECT ViewRect(const Viewport& v, const Target& t) {
     r.bottom = std::clamp<LONG>(LONG((v.y + v.h) * sc), 0, t.h);
     return r;
 }
+
+// a weapon pack's model (weapon_pack.h): view space vertices, the atlas, a light from above the shoulder.
+// b0: projection (x, y scale, depth = (z * z' + w') / z), light (towards it, then the ambient share),
+// misc (x: one over the target's range, y: the view depth the hands are cut at)
+constexpr char kWeaponHlsl[] = R"(
+cbuffer C : register(b0) { float4 projection; float4 light; float4 misc; };
+Texture2D atlas : register(t0);
+SamplerState smp : register(s0);
+struct V { float3 position : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; float4 rect : TEXCOORD1;
+           uint flags : BLENDINDICES0; };
+struct P { float4 position : SV_Position; float3 normal : NORMAL; float2 uv : TEXCOORD0; float4 rect : TEXCOORD1;
+           nointerpolation uint flags : BLENDINDICES0; float viewz : TEXCOORD2; };
+P vs(V v) {
+    P p;
+    float3 q = v.position;
+    p.position = float4(q.x * projection.x, q.y * projection.y, q.z * projection.z + projection.w, q.z);
+    p.normal = v.normal; p.uv = v.uv; p.rect = v.rect; p.flags = v.flags; p.viewz = q.z;
+    return p;
+}
+float4 ps(P p) : SV_Target {
+    // 512: the hands, cut where GoldSrc cuts its view, 4 inches before the eye
+    if ((p.flags & 512) && p.viewz < misc.y) discard;
+    float3 n = normalize(p.normal);
+    float2 uv = p.uv;
+    if (p.flags & 2) uv = p.rect.xy + (n.xy * .5 + .5) * p.rect.zw;
+    float4 c = atlas.Sample(smp, uv);
+    if (p.flags & 32) clip(max(c.r, max(c.g, c.b)) - .15);
+    else clip(c.a - .4);
+    float d = dot(n, light.xyz) * .5 + .5;
+    float l = light.w + (1 - light.w) * d * d;
+    return float4(c.rgb * l * misc.x, 1);
+}
+)";
 
 // b1 of kAoHlsl: proj, zp with the viewport's depth range, vp, opt (its step written per pass), fog, fog colour
 void OcclusionConstants(const Viewport& v, const D3D12_RECT& r, const float p[4 * kOcclusionRects],
@@ -932,6 +967,16 @@ private:
         float step_y = 0;
     };
     void Occlusion(const State& s, const float p[4 * kOcclusionRects]);
+    // weapon packs: the model of weapons::Take(id) over the current target, with a depth buffer of its own
+    void WeaponModel(const State& s, uint64_t id);
+    ID3D12Resource* WeaponTexture(const weapons::Model& m);
+    bool EnsureWeaponDepth(uint32_t w, uint32_t h, uint32_t samples);
+    std::unordered_map<uint64_t, ComPtr<ID3D12Resource>> weapon_tex_;  // by weapons::Model::id
+    std::unordered_map<uint64_t, ComPtr<ID3D12PipelineState>> weapon_psos_;
+    ComPtr<ID3D12Resource> weapon_depth_;
+    D3D12_RESOURCE_STATES weapon_depth_state_ = D3D12_RESOURCE_STATE_DEPTH_WRITE;
+    uint32_t weapon_depth_view_ = ~0u;
+    uint32_t weapon_depth_w_ = 0, weapon_depth_h_ = 0, weapon_depth_samples_ = 0;
     bool OcclusionFits(const Target* rt, const Target* ds) const;
     bool EnsureOcclusionTargets(uint32_t w, uint32_t h);
     D3D12_CPU_DESCRIPTOR_HANDLE OcclusionView(int i) { return Cpu(rtv_heap_.Get(), kRtvCount + kFrames + i, rtv_inc_); }
@@ -1708,6 +1753,160 @@ void D3D12Backend::Occlusion(const State& s, const float p[4 * kOcclusionRects])
     Transition(ao_[1].Get(), ao_state_[1], D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
     Transition(rt->res.Get(), rt->state, D3D12_RESOURCE_STATE_RENDER_TARGET);
     if (OcclusionPass(down, c, rect, rt->w, rt->h)) rt->drawn = true;
+}
+
+ID3D12Resource* D3D12Backend::WeaponTexture(const weapons::Model& m) {
+    auto& tex = weapon_tex_[m.id];
+    if (tex) return tex.Get();
+    D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_DEFAULT};
+    D3D12_RESOURCE_DESC td = Texture2DDesc(kBgra, m.tex_w, m.tex_h);
+    if (FAILED(dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &td, D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
+                                             IID_PPV_ARGS(&tex)))) {
+        LOGE("weapons: a %ux%u atlas could not be made", m.tex_w, m.tex_h);
+        weapon_tex_.erase(m.id);
+        return nullptr;
+    }
+    D3D12_PLACED_SUBRESOURCE_FOOTPRINT fp;
+    UINT rows;
+    UINT64 row_size;
+    UINT64 bytes;
+    D3D12_RESOURCE_DESC rd = tex->GetDesc();
+    dev_->GetCopyableFootprints(&rd, 0, 1, 0, &fp, &rows, &row_size, &bytes);
+    Alloc a = Upload(bytes, D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT);
+    for (UINT y = 0; y < rows; y++)
+        std::memcpy(a.cpu + size_t(y) * fp.Footprint.RowPitch, &m.bgra[size_t(y) * m.tex_w * 4], size_t(m.tex_w) * 4);
+    fp.Offset = a.off;
+    D3D12_TEXTURE_COPY_LOCATION dl{tex.Get(), D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX};
+    D3D12_TEXTURE_COPY_LOCATION sl{a.res, D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT};
+    sl.PlacedFootprint = fp;
+    cl_->CopyTextureRegion(&dl, 0, 0, 0, &sl, nullptr);
+    D3D12_RESOURCE_STATES st = D3D12_RESOURCE_STATE_COPY_DEST;
+    Transition(tex.Get(), st, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    return tex.Get();
+}
+
+bool D3D12Backend::EnsureWeaponDepth(uint32_t w, uint32_t h, uint32_t samples) {
+    if (weapon_depth_ && weapon_depth_w_ == w && weapon_depth_h_ == h && weapon_depth_samples_ == samples) return true;
+    if (weapon_depth_) Release(weapon_depth_);
+    weapon_depth_.Reset();
+    if (weapon_depth_view_ == ~0u) {
+        if (free_dsv_.empty()) return false;
+        weapon_depth_view_ = free_dsv_.back();
+        free_dsv_.pop_back();
+    }
+    D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_DEFAULT};
+    D3D12_RESOURCE_DESC td = Texture2DDesc(DXGI_FORMAT_D32_FLOAT, w, h);
+    td.SampleDesc.Count = samples;
+    td.Flags = D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
+    D3D12_CLEAR_VALUE cv{};
+    cv.Format = DXGI_FORMAT_D32_FLOAT;
+    cv.DepthStencil.Depth = 1;
+    if (FAILED(dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &td, D3D12_RESOURCE_STATE_DEPTH_WRITE, &cv,
+                                             IID_PPV_ARGS(&weapon_depth_)))) {
+        return false;
+    }
+    weapon_depth_state_ = D3D12_RESOURCE_STATE_DEPTH_WRITE;
+    D3D12_DEPTH_STENCIL_VIEW_DESC dv{};
+    dv.Format = DXGI_FORMAT_D32_FLOAT;
+    dv.ViewDimension = samples > 1 ? D3D12_DSV_DIMENSION_TEXTURE2DMS : D3D12_DSV_DIMENSION_TEXTURE2D;
+    dev_->CreateDepthStencilView(weapon_depth_.Get(), &dv, Cpu(dsv_heap_.Get(), weapon_depth_view_, dsv_inc_));
+    weapon_depth_w_ = w;
+    weapon_depth_h_ = h;
+    weapon_depth_samples_ = samples;
+    return true;
+}
+
+void D3D12Backend::WeaponModel(const State& s, uint64_t id) {
+    std::shared_ptr<weapons::Frame> f = weapons::Take(id);
+    if (!f || !f->model || f->verts.empty()) return;
+    const weapons::Model& m = *f->model;
+    Target* rt = FindTarget(s.rt, false);
+    if (!rt) return;
+    D3D12_RECT rect = ViewRect(s.viewport, *rt);
+    if (rect.right <= rect.left || rect.bottom <= rect.top) return;
+    uint32_t samples = Ms(*rt);
+    if (!EnsureWeaponDepth(rt->w, rt->h, samples)) return;
+    ID3D12Resource* tex = WeaponTexture(m);
+    if (!tex) return;
+    auto& pso = weapon_psos_[uint64_t(rt->fmt) | uint64_t(samples) << 32];
+    if (!pso) {
+        uint64_t hv;
+        uint64_t hp;
+        ID3DBlob* vs = Compile(kWeaponHlsl, "vs", "vs_5_0", hv);
+        ID3DBlob* ps = Compile(kWeaponHlsl, "ps", "ps_5_0", hp);
+        if (!vs || !ps) return;
+        D3D12_INPUT_ELEMENT_DESC el[] = {
+            {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+            {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 12, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+            {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 24, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+            {"TEXCOORD", 1, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 32, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+            {"BLENDINDICES", 0, DXGI_FORMAT_R32_UINT, 0, 48, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+        };
+        D3D12_GRAPHICS_PIPELINE_STATE_DESC d = FullScreenPipelineDesc(vs, ps, rt->fmt);
+        d.InputLayout = {el, UINT(std::size(el))};
+        d.DepthStencilState.DepthEnable = TRUE;
+        d.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL;
+        d.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_LESS;
+        d.DSVFormat = DXGI_FORMAT_D32_FLOAT;
+        d.SampleDesc.Count = samples;
+        if (FAILED(dev_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&pso)))) {
+            LOGE("weapons: the model pipeline could not be made");
+            weapon_psos_.erase(uint64_t(rt->fmt) | uint64_t(samples) << 32);
+            return;
+        }
+    }
+    {
+        static bool told = false;
+        if (!told) LOGR("weapons: drawing over %ux%u, %u samples", rt->w, rt->h, samples);
+        told = true;
+    }
+    // vertices, indices, constants
+    size_t vb_bytes = f->verts.size() * sizeof(weapons::DrawVertex);
+    size_t ib_bytes = m.indices.size() * 4;
+    Alloc vb = Upload(vb_bytes, 256);
+    std::memcpy(vb.cpu, f->verts.data(), vb_bytes);
+    Alloc ib = Upload(ib_bytes, 256);
+    std::memcpy(ib.cpu, m.indices.data(), ib_bytes);
+    float aspect = float(rect.right - rect.left) / float(rect.bottom - rect.top);
+    float c[12] = {f->projection[0] / aspect, f->projection[0], f->projection[2], f->projection[3],
+                   f->light[0], f->light[1], f->light[2], f->light[3],
+                   1 / rt->range, 0.1016f, 0, 0};
+    Alloc cb = Upload(256, 256);
+    std::memcpy(cb.cpu, c, sizeof c);
+    uint32_t slot = AllocSrvSlots(4);
+    D3D12_SHADER_RESOURCE_VIEW_DESC sv{};
+    sv.Format = kBgra;
+    sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+    sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    sv.Texture2D.MipLevels = 1;
+    for (uint32_t i = 0; i < 4; i++)
+        dev_->CreateShaderResourceView(i ? nullptr : tex, &sv, Cpu(srv_heap_.Get(), slot + i, srv_inc_));
+    // the target, then the depth of our own
+    if (LatchCpuWrite(*rt)) UploadTarget(*rt, s.rt);
+    Transition(rt->res.Get(), rt->state, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    Transition(weapon_depth_.Get(), weapon_depth_state_, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+    D3D12_CPU_DESCRIPTOR_HANDLE rh = Cpu(rtv_heap_.Get(), rt->view, rtv_inc_);
+    D3D12_CPU_DESCRIPTOR_HANDLE dh = Cpu(dsv_heap_.Get(), weapon_depth_view_, dsv_inc_);
+    cl_->ClearDepthStencilView(dh, D3D12_CLEAR_FLAG_DEPTH, 1, 0, 1, &rect);
+    cl_->OMSetRenderTargets(1, &rh, FALSE, &dh);
+    bound_rt_ = bound_ds_ = nullptr;  // the game's next draw binds its own again
+    D3D12_VIEWPORT vp{float(rect.left), float(rect.top), float(rect.right - rect.left), float(rect.bottom - rect.top),
+                      0, 1};
+    cl_->RSSetViewports(1, &vp);
+    cl_->RSSetScissorRects(1, &rect);
+    cl_->SetGraphicsRootSignature(root_.Get());
+    cl_->SetPipelineState(pso.Get());
+    cl_->SetGraphicsRootConstantBufferView(0, cb.gpu);
+    cl_->SetGraphicsRootConstantBufferView(1, cb.gpu);
+    cl_->SetGraphicsRootDescriptorTable(2, Gpu(srv_heap_.Get(), slot, srv_inc_));
+    cl_->SetGraphicsRootDescriptorTable(3, Gpu(smp_heap_.Get(), EnsureBlitSamplers(), smp_inc_));
+    D3D12_VERTEX_BUFFER_VIEW vbv{vb.gpu, UINT(vb_bytes), UINT(sizeof(weapons::DrawVertex))};
+    D3D12_INDEX_BUFFER_VIEW ibv{ib.gpu, UINT(ib_bytes), DXGI_FORMAT_R32_UINT};
+    cl_->IASetVertexBuffers(0, 1, &vbv);
+    cl_->IASetIndexBuffer(&ibv);
+    cl_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    cl_->DrawIndexedInstanced(UINT(m.indices.size()), 1, 0, 0, 0);
+    rt->drawn = true;
 }
 
 // the frame's own scene only: views drawn to smaller targets are left
@@ -3217,6 +3416,12 @@ void D3D12Backend::ClearTarget(Target& t, const State& s, const ClearArgs& c, st
 
 void D3D12Backend::Clear(const State& s, uint32_t count, const uint8_t* rects, uint32_t flags, uint32_t color, float z,
                          uint32_t stencil) {
+    if (flags & kClearWeaponModel) {
+        uint64_t id = 0;
+        if (count == 1 && rects) std::memcpy(&id, rects, sizeof id);
+        if (id) WeaponModel(s, id);
+        return;
+    }
     if (flags & kClearOcclusion) {
         if (count != kOcclusionRects || !rects) return;
         float p[4 * kOcclusionRects];

@@ -6,6 +6,10 @@
 #include "game/layout.h"
 #include "xdk/hle.h"
 
+namespace weapons_mod {
+float Damage();
+}
+
 using namespace kernel;
 using namespace layout;
 
@@ -54,6 +58,29 @@ void Spare(const Doomed& kept) {
     if (health > 0) health = kept.health - (kSliver - health);
 }
 
+// A mod weapon's damage (weapons_mod.cpp): the victim takes the hit from its health over the share, which is then
+// scaled back, so it loses the share times the damage and dies where the game decides
+struct Scaled {
+    uint32_t who = 0;
+    float share = 1;
+};
+
+Scaled Scale(uint32_t victim, uint32_t attacker) {
+    uint32_t me = Player();
+    float share = weapons_mod::Damage();
+    if (share == 1 || !me || attacker != me || victim == me || R32(victim + kCharDying)) return {};
+    float& health = G<float>(victim + kCharHealth);
+    if (!(health > 0)) return {};
+    health /= share;
+    return {victim, share};
+}
+
+void Unscale(const Scaled& s) {
+    if (!s.who || R32(s.who + kCharDying)) return;
+    float& health = G<float>(s.who + kCharHealth);
+    if (health > 0) health *= s.share;
+}
+
 bool g_invulnerable;  // the flag is ours, cleared when god mode goes off
 
 }  // namespace
@@ -81,9 +108,12 @@ X86_FUNC(sub_001E5FA0) {
 // characters' class, the player's has its own
 X86_EXTERN_FUNC(__imp__sub_001E74B0);
 X86_FUNC(sub_001E74B0) {
-    Doomed doomed = Doom(ctx.ecx, R32(ctx.esp + 0x18));
+    uint32_t victim = ctx.ecx;
+    Doomed doomed = Doom(victim, R32(ctx.esp + 0x18));
+    Scaled scaled = doomed.who ? Scaled{} : Scale(victim, R32(ctx.esp + 0x18));
     __imp__sub_001E74B0(ctx, base);
     Spare(doomed);
+    Unscale(scaled);
 }
 
 // A character's animation event (64-bit hash, then a pointer to the character): the throw takes a grenade

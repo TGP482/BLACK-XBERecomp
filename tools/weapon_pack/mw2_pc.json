@@ -1,0 +1,1196 @@
+{
+ "weapons": [
+  {
+   "id": "Barrett50",
+   "name": "Barrett .50cal",
+   "mdl": "v_awp.mdl",
+   "clips": [
+    [
+     "AttackIdle",
+     [
+      [
+       "idle",
+       1
+      ]
+     ]
+    ],
+    [
+     "Attack",
+     [
+      [
+       "shoot1",
+       1
+      ]
+     ]
+    ],
+    [
+     "Reload",
+     [
+      [
+       "reload",
+       1
+      ]
+     ]
+    ],
+    [
+     "Change",
+     [
+      [
+       "draw",
+       1
+      ]
+     ]
+    ]
+   ],
+   "fire": "awp1.wav",
+   "scoped": 1,
+   "damage": 3.0,
+   "fire_rate": 0.6,
+   "magazine": 10,
+   "reserve": 30
+  },
+  {
+   "id": "M14EBR",
+   "name": "M14 EBR",
+   "mdl": "v_g3sg1.mdl",
+   "clips": [
+    [
+     "AttackIdle",
+     [
+      [
+       "idle",
+       1
+      ]
+     ]
+    ],
+    [
+     "Attack",
+     [
+      [
+       "shoot",
+       1
+      ]
+     ]
+    ],
+    [
+     "Reload",
+     [
+      [
+       "reload",
+       1
+      ]
+     ]
+    ],
+    [
+     "Change",
+     [
+      [
+       "draw",
+       1
+      ]
+     ]
+    ]
+   ],
+   "fire": "g3sg1-1.wav",
+   "scoped": 1,
+   "damage": 1.8,
+   "fire_rate": 0.8,
+   "magazine": 20,
+   "reserve": 80
+  },
+  {
+   "id": "WA2000",
+   "name": "WA2000",
+   "mdl": "v_sg550.mdl",
+   "clips": [
+    [
+     "AttackIdle",
+     [
+      [
+       "idle",
+       1
+      ]
+     ]
+    ],
+    [
+     "Attack",
+     [
+      [
+       "shoot",
+       1
+      ]
+     ]
+    ],
+    [
+     "Reload",
+     [
+      [
+       "reload",
+       1
+      ]
+     ]
+    ],
+    [
+     "Change",
+     [
+      [
+       "draw",
+       1
+      ]
+     ]
+    ]
+   ],
+   "fire": "awp2.wav",
+   "scoped": 1,
+   "damage": 2.5,
+   "fire_rate": 0.6,
+   "magazine": 6,
+   "reserve": 30
+  },
+  {
+   "id": "MSR",
+   "name": "MSR",
+   "mdl": "v_scout.mdl",
+   "clips": [
+    [
+     "AttackIdle",
+     [
+      [
+       "idle",
+       1
+      ]
+     ]
+    ],
+    [
+     "Attack",
+     [
+      [
+       "shoot_1",
+       1
+      ]
+     ]
+    ],
+    [
+     "Reload",
+     [
+      [
+       "reload",
+       1
+      ]
+     ]
+    ],
+    [
+     "Change",
+     [
+      [
+       "draw",
+       1
+      ]
+     ]
+    ]
+   ],
+   "fire": "scout_fire-1.wav",
+   "scoped": 1,
+   "damage": 2.8,
+   "fire_rate": 0.5,
+   "magazine": 7,
+   "reserve": 28
+  },
+  {
+   "id": "M4A1",
+   "name": "M4A1",
+   "mdl": "v_m4a1.mdl",
+   "clips": [
+    [
+     "AttackIdle",
+     [
+      [
+       "idle_unsil",
+       1
+      ]
+     ]
+    ],
+    [
+     "Attack",
+     [
+      [
+       "shoot1_unsil",
+       1
+      ]
+     ]
+    ],
+    [
+     "Reload",
+     [
+      [
+       "reload_unsil",
+       1
+      ]
+     ]
+    ],
+    [
+     "Change",
+     [
+      [
+       "draw_unsil",
+       1
+      ]
+     ]
+    ]
+   ],
+   "fire": "m4a1_unsil-1.wav",
+   "damage": 1.0,
+   "fire_rate": 1.1,
+   "magazine": 30,
+   "reserve": 210
+  },
+  {
+   "id": "ACR",
+   "name": "ACR",
+   "mdl": "v_sg552.mdl",
+   "clips": [
+    [
+     "AttackIdle",
+     [
+      [
+       "idle",
+       1
+      ]
+     ]
+    ],
+    [
+     "Attack",
+     [
+      [
+       "shoot1",
+       1
+      ]
+     ]
+    ],
+    [
+     "Reload",
+     [
+      [
+       "reload",
+       1
+      ]
+     ]
+    ],
+    [
+     "Change",
+     [
+      [
+       "draw",
+       1
+      ]
+     ]
+    ]
+   ],
+   "fire": "sg552-1.wav",
+   "damage": 1.0,
+   "fire_rate": 1.1,
+   "magazine": 30,
+   "reserve": 210
+  },
+  {
+   "id": "FAMAS",
+   "name": "FAMAS",
+   "mdl": "v_famas.mdl",
+   "clips": [
+    [
+     "AttackIdle",
+     [
+      [
+       "juan14arg",
+       1
+      ]
+     ]
+    ],
+    [
+     "Attack",
+     [
+      [
+       "shoot1",
+       1
+      ]
+     ]
+    ],
+    [
+     "Reload",
+     [
+      [
+       "reload",
+       1
+      ]
+     ]
+    ],
+    [
+     "Change",
+     [
+      [
+       "draw",
+       1
+      ]
+     ]
+    ]
+   ],
+   "fire": "famas-1.wav",
+   "damage": 1.0,
+   "fire_rate": 1.3,
+   "magazine": 30,
+   "reserve": 210
+  },
+  {
+   "id": "FAL",
+   "name": "FAL",
+   "mdl": "v_galil.mdl",
+   "clips": [
+    [
+     "AttackIdle",
+     [
+      [
+       "juan14arg",
+       1
+      ]
+     ]
+    ],
+    [
+     "Attack",
+     [
+      [
+       "shoot1",
+       1
+      ]
+     ]
+    ],
+    [
+     "Reload",
+     [
+      [
+       "reload",
+       1
+      ]
+     ]
+    ],
+    [
+     "Change",
+     [
+      [
+       "draw",
+       1
+      ]
+     ]
+    ]
+   ],
+   "fire": "galil-1.wav",
+   "damage": 1.4,
+   "fire_rate": 0.8,
+   "magazine": 20,
+   "reserve": 140
+  },
+  {
+   "id": "AK47",
+   "name": "AK-47",
+   "mdl": "v_ak47.mdl",
+   "clips": [
+    [
+     "AttackIdle",
+     [
+      [
+       "idle",
+       1
+      ]
+     ]
+    ],
+    [
+     "Attack",
+     [
+      [
+       "shoot_1",
+       1
+      ]
+     ]
+    ],
+    [
+     "Reload",
+     [
+      [
+       "reload",
+       1
+      ]
+     ]
+    ],
+    [
+     "Change",
+     [
+      [
+       "draw",
+       1
+      ]
+     ]
+    ]
+   ],
+   "fire": "ak47-1.wav",
+   "damage": 1.2,
+   "fire_rate": 1.0,
+   "magazine": 30,
+   "reserve": 210
+  },
+  {
+   "id": "AUG",
+   "name": "AUG HBAR",
+   "mdl": "v_aug.mdl",
+   "clips": [
+    [
+     "AttackIdle",
+     [
+      [
+       "idle",
+       1
+      ]
+     ]
+    ],
+    [
+     "Attack",
+     [
+      [
+       "shoot1",
+       1
+      ]
+     ]
+    ],
+    [
+     "Reload",
+     [
+      [
+       "reload",
+       1
+      ]
+     ]
+    ],
+    [
+     "Change",
+     [
+      [
+       "draw",
+       1
+      ]
+     ]
+    ]
+   ],
+   "fire": "aug-1.wav",
+   "damage": 1.0,
+   "fire_rate": 1.1,
+   "magazine": 42,
+   "reserve": 210
+  },
+  {
+   "id": "L86",
+   "name": "L86 LSW",
+   "mdl": "v_m249.mdl",
+   "clips": [
+    [
+     "AttackIdle",
+     [
+      [
+       "idle",
+       1
+      ]
+     ]
+    ],
+    [
+     "Attack",
+     [
+      [
+       "shoot1",
+       1
+      ]
+     ]
+    ],
+    [
+     "Reload",
+     [
+      [
+       "reload",
+       1
+      ]
+     ]
+    ],
+    [
+     "Change",
+     [
+      [
+       "draw",
+       1
+      ]
+     ]
+    ]
+   ],
+   "fire": "famas-2.wav",
+   "damage": 1.0,
+   "fire_rate": 1.0,
+   "magazine": 100,
+   "reserve": 300
+  },
+  {
+   "id": "SPAS12",
+   "name": "SPAS-12",
+   "mdl": "v_m3.mdl",
+   "clips": [
+    [
+     "AttackIdle",
+     [
+      [
+       "idle",
+       1
+      ]
+     ]
+    ],
+    [
+     "Attack",
+     [
+      [
+       "shoot1",
+       1
+      ]
+     ]
+    ],
+    [
+     "ReloadA",
+     [
+      [
+       "start_reload",
+       1
+      ]
+     ]
+    ],
+    [
+     "ReloadB",
+     [
+      [
+       "insert",
+       1
+      ]
+     ]
+    ],
+    [
+     "ReloadC",
+     [
+      [
+       "after_reload",
+       1
+      ]
+     ]
+    ],
+    [
+     "Change",
+     [
+      [
+       "draw",
+       1
+      ]
+     ]
+    ]
+   ],
+   "fire": "m3-1.wav",
+   "damage": 1.2,
+   "fire_rate": 0.8,
+   "magazine": 8,
+   "reserve": 40
+  },
+  {
+   "id": "M1014",
+   "name": "M1014",
+   "mdl": "v_xm1014.mdl",
+   "clips": [
+    [
+     "AttackIdle",
+     [
+      [
+       "juan14arg",
+       1
+      ]
+     ]
+    ],
+    [
+     "Attack",
+     [
+      [
+       "shoot1",
+       1
+      ]
+     ]
+    ],
+    [
+     "ReloadA",
+     [
+      [
+       "start_reload",
+       1
+      ]
+     ]
+    ],
+    [
+     "ReloadB",
+     [
+      [
+       "insert",
+       1
+      ]
+     ]
+    ],
+    [
+     "ReloadC",
+     [
+      [
+       "after_reload",
+       1
+      ]
+     ]
+    ],
+    [
+     "Change",
+     [
+      [
+       "draw",
+       1
+      ]
+     ]
+    ]
+   ],
+   "fire": "xm1014-1.wav",
+   "damage": 1.1,
+   "fire_rate": 1.0,
+   "magazine": 8,
+   "reserve": 40
+  },
+  {
+   "id": "USP45",
+   "name": "USP .45",
+   "mdl": "v_usp.mdl",
+   "clips": [
+    [
+     "AttackIdle",
+     [
+      [
+       "idle_unsil",
+       1
+      ]
+     ]
+    ],
+    [
+     "Attack",
+     [
+      [
+       "shoot1_unsil",
+       1
+      ]
+     ]
+    ],
+    [
+     "Reload",
+     [
+      [
+       "reload_unsil",
+       1
+      ]
+     ]
+    ],
+    [
+     "Change",
+     [
+      [
+       "draw_unsil",
+       1
+      ]
+     ]
+    ]
+   ],
+   "fire": "usp_unsil-1.wav",
+   "damage": 0.9,
+   "fire_rate": 1.0,
+   "magazine": 12,
+   "reserve": 60
+  },
+  {
+   "id": "M9",
+   "name": "M9",
+   "mdl": "v_p228.mdl",
+   "clips": [
+    [
+     "AttackIdle",
+     [
+      [
+       "idle",
+       1
+      ]
+     ]
+    ],
+    [
+     "Attack",
+     [
+      [
+       "shoot1",
+       1
+      ]
+     ]
+    ],
+    [
+     "Reload",
+     [
+      [
+       "reload",
+       1
+      ]
+     ]
+    ],
+    [
+     "Change",
+     [
+      [
+       "draw",
+       1
+      ]
+     ]
+    ]
+   ],
+   "fire": "p228-1.wav",
+   "damage": 0.8,
+   "fire_rate": 1.1,
+   "magazine": 15,
+   "reserve": 75
+  },
+  {
+   "id": "G18",
+   "name": "G18",
+   "mdl": "v_glock18.mdl",
+   "clips": [
+    [
+     "AttackIdle",
+     [
+      [
+       "juan14arg",
+       1
+      ]
+     ]
+    ],
+    [
+     "Attack",
+     [
+      [
+       "shoot1",
+       1
+      ]
+     ]
+    ],
+    [
+     "Reload",
+     [
+      [
+       "reload",
+       1
+      ]
+     ]
+    ],
+    [
+     "Change",
+     [
+      [
+       "draw",
+       1
+      ]
+     ]
+    ]
+   ],
+   "fire": "glock18-1.wav",
+   "damage": 0.7,
+   "fire_rate": 2.0,
+   "magazine": 33,
+   "reserve": 165
+  },
+  {
+   "id": "M93Raffica",
+   "name": "M93 Raffica",
+   "mdl": "v_elite.mdl",
+   "clips": [
+    [
+     "AttackIdle",
+     [
+      [
+       "idle",
+       1
+      ]
+     ]
+    ],
+    [
+     "Attack",
+     [
+      [
+       "shoot_right1",
+       1
+      ]
+     ]
+    ],
+    [
+     "Reload",
+     [
+      [
+       "reload",
+       1
+      ]
+     ]
+    ],
+    [
+     "Change",
+     [
+      [
+       "draw",
+       1
+      ]
+     ]
+    ]
+   ],
+   "fire": "elite_fire.wav",
+   "damage": 0.8,
+   "fire_rate": 1.5,
+   "magazine": 20,
+   "reserve": 100
+  },
+  {
+   "id": "M1911",
+   "name": "M1911",
+   "mdl": "v_fiveseven.mdl",
+   "clips": [
+    [
+     "AttackIdle",
+     [
+      [
+       "idle",
+       1
+      ]
+     ]
+    ],
+    [
+     "Attack",
+     [
+      [
+       "shoot1",
+       1
+      ]
+     ]
+    ],
+    [
+     "Reload",
+     [
+      [
+       "reload",
+       1
+      ]
+     ]
+    ],
+    [
+     "Change",
+     [
+      [
+       "draw",
+       1
+      ]
+     ]
+    ]
+   ],
+   "fire": "fiveseven-1.wav",
+   "damage": 0.9,
+   "fire_rate": 1.0,
+   "magazine": 8,
+   "reserve": 56
+  },
+  {
+   "id": "Magnum44",
+   "name": ".44 Magnum",
+   "mdl": "v_deagle.mdl",
+   "clips": [
+    [
+     "AttackIdle",
+     [
+      [
+       "juan14arg",
+       1
+      ]
+     ]
+    ],
+    [
+     "Attack",
+     [
+      [
+       "shoot1",
+       1
+      ]
+     ]
+    ],
+    [
+     "Reload",
+     [
+      [
+       "reload",
+       1
+      ]
+     ]
+    ],
+    [
+     "Change",
+     [
+      [
+       "draw",
+       1
+      ]
+     ]
+    ]
+   ],
+   "fire": "deagle-1.wav",
+   "damage": 1.6,
+   "fire_rate": 0.7,
+   "magazine": 6,
+   "reserve": 36
+  },
+  {
+   "id": "Vector",
+   "name": "Vector",
+   "mdl": "v_p90.mdl",
+   "clips": [
+    [
+     "AttackIdle",
+     [
+      [
+       "idle",
+       1
+      ]
+     ]
+    ],
+    [
+     "Attack",
+     [
+      [
+       "shoot1",
+       1
+      ]
+     ]
+    ],
+    [
+     "Reload",
+     [
+      [
+       "reload",
+       1
+      ]
+     ]
+    ],
+    [
+     "Change",
+     [
+      [
+       "draw",
+       1
+      ]
+     ]
+    ]
+   ],
+   "fire": "p90-1.wav",
+   "damage": 0.8,
+   "fire_rate": 1.6,
+   "magazine": 25,
+   "reserve": 175
+  },
+  {
+   "id": "UMP45",
+   "name": "UMP45",
+   "mdl": "v_ump45.mdl",
+   "clips": [
+    [
+     "AttackIdle",
+     [
+      [
+       "idle",
+       1
+      ]
+     ]
+    ],
+    [
+     "Attack",
+     [
+      [
+       "shoot1",
+       1
+      ]
+     ]
+    ],
+    [
+     "Reload",
+     [
+      [
+       "reload",
+       1
+      ]
+     ]
+    ],
+    [
+     "Change",
+     [
+      [
+       "draw",
+       1
+      ]
+     ]
+    ]
+   ],
+   "fire": "ump45-1.wav",
+   "damage": 0.9,
+   "fire_rate": 1.0,
+   "magazine": 32,
+   "reserve": 192
+  },
+  {
+   "id": "MP5K",
+   "name": "MP5K",
+   "mdl": "v_mp5.mdl",
+   "clips": [
+    [
+     "AttackIdle",
+     [
+      [
+       "idle",
+       1
+      ]
+     ]
+    ],
+    [
+     "Attack",
+     [
+      [
+       "shoot1",
+       1
+      ]
+     ]
+    ],
+    [
+     "Reload",
+     [
+      [
+       "reload",
+       1
+      ]
+     ]
+    ],
+    [
+     "Change",
+     [
+      [
+       "draw",
+       1
+      ]
+     ]
+    ]
+   ],
+   "fire": "mp5-1.wav",
+   "damage": 0.8,
+   "fire_rate": 1.3,
+   "magazine": 30,
+   "reserve": 210
+  },
+  {
+   "id": "MP9",
+   "name": "MP9",
+   "mdl": "v_tmp.mdl",
+   "clips": [
+    [
+     "AttackIdle",
+     [
+      [
+       "juan14arg",
+       1
+      ]
+     ]
+    ],
+    [
+     "Attack",
+     [
+      [
+       "shoot1",
+       1
+      ]
+     ]
+    ],
+    [
+     "Reload",
+     [
+      [
+       "reload",
+       1
+      ]
+     ]
+    ],
+    [
+     "Change",
+     [
+      [
+       "draw",
+       1
+      ]
+     ]
+    ]
+   ],
+   "fire": "tmp-1.wav",
+   "damage": 0.7,
+   "fire_rate": 1.4,
+   "magazine": 30,
+   "reserve": 210
+  },
+  {
+   "id": "MiniUzi",
+   "name": "Mini-Uzi",
+   "mdl": "v_mac10.mdl",
+   "clips": [
+    [
+     "AttackIdle",
+     [
+      [
+       "idle",
+       1
+      ]
+     ]
+    ],
+    [
+     "Attack",
+     [
+      [
+       "shoot1",
+       1
+      ]
+     ]
+    ],
+    [
+     "Reload",
+     [
+      [
+       "reload",
+       1
+      ]
+     ]
+    ],
+    [
+     "Change",
+     [
+      [
+       "draw",
+       1
+      ]
+     ]
+    ]
+   ],
+   "fire": "mac10-1.wav",
+   "damage": 0.7,
+   "fire_rate": 1.5,
+   "magazine": 32,
+   "reserve": 224
+  }
+ ]
+}

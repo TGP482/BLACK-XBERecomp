@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstring>
 #include <map>
 #include <unordered_map>
 #include <unordered_set>
@@ -13,6 +14,7 @@
 #include "core/diag.h"
 #include "d3d/gpu_frame.h"
 #include "d3d/occlusion.h"
+#include "d3d/weapon_draw.h"
 #include "gpu/backend.h"
 #include "gpu/texture.h"
 #include "gpu/vertex.h"
@@ -321,6 +323,21 @@ void Occlusion(const float* m, bool gtao) {
                                                Channel(colour, 16), Channel(colour, 8), Channel(colour, 0), 0};
     const uint8_t* rects = reinterpret_cast<const uint8_t*>(p);
     g_backend->Clear(g_state, gpu::kOcclusionRects, rects, gpu::kClearOcclusion, 0, 0, 0);
+}
+
+// weapon packs (weapon_draw.h)
+namespace {
+std::atomic<bool> g_skip_draws{false};
+}
+
+void SkipDraws(bool skip) { g_skip_draws = skip; }
+
+void DrawWeaponModel(uint64_t id) {
+    std::lock_guard<std::recursive_mutex> lock(g_lock);
+    if (!g_backend) return;
+    uint8_t rect[16] = {};
+    std::memcpy(rect, &id, sizeof id);
+    g_backend->Clear(g_state, 1, rect, gpu::kClearWeaponModel, 0, 0, 0);
 }
 
 }  // namespace d3d
@@ -1094,7 +1111,7 @@ HLE_STDCALL(D3DDevice_DrawVertices, 3) {
     std::lock_guard<std::recursive_mutex> lock(g_lock);
     SyncDeferred();
     LatchFog();
-    if (g_backend) g_backend->Draw(g_state, a[0], a[1], a[2], nullptr);
+    if (g_backend && !g_skip_draws) g_backend->Draw(g_state, a[0], a[1], a[2], nullptr);
     return 0;
 }
 
@@ -1103,7 +1120,7 @@ HLE_STDCALL(D3DDevice_DrawIndexedVertices, 3) {
     SyncDeferred();
     LatchFog();
     const uint8_t* indices = a[2] ? static_cast<const uint8_t*>(HostPtr(a[2])) : nullptr;
-    if (g_backend) g_backend->Draw(g_state, a[0], 0, a[1], indices);
+    if (g_backend && !g_skip_draws) g_backend->Draw(g_state, a[0], 0, a[1], indices);
     return 0;
 }
 
@@ -1142,7 +1159,7 @@ uint32_t UpVertices(const void* src, uint32_t bytes) {
 }
 
 void DrawUp(uint32_t prim, uint32_t count, const void* vertices, uint32_t stride) {
-    if (!g_backend || !count || !stride) return;
+    if (!g_backend || !count || !stride || g_skip_draws) return;
     SyncDeferred();
     LatchFog();
     auto stream = g_state.streams[0];

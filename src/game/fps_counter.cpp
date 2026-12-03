@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstring>
 #include <optional>
+#include <string>
 
 #include "app/app.h"
 #include "common/aspect.h"
@@ -121,6 +122,10 @@ std::optional<float> LegendSlide(const TitlePage& page) {
 
 }  // namespace
 
+namespace weapons_mod {
+std::string ToastText();
+}
+
 // D3DVIEWPORT8
 constexpr uint32_t kViewportWidth = 8;
 constexpr uint32_t kViewportHeight = 12;
@@ -135,7 +140,8 @@ void DrawOverlay(X86Context& ctx, uint8_t*) {
     const TitlePage* title = CurrentTitlePage();
     std::optional<float> slide = title ? LegendSlide(*title) : std::nullopt;
     bool watermark = slide.has_value();
-    if (!(fps || watermark) || !font || !(h > 0)) return;
+    std::string toast = weapons_mod::ToastText();
+    if (!(fps || watermark || !toast.empty()) || !font || !(h > 0)) return;
     View view{h / 480, w / h / game::Aspect()};
     float& width = G<float>(font + kFontScale);
     float game_width = width;
@@ -149,6 +155,7 @@ void DrawOverlay(X86Context& ctx, uint8_t*) {
         DrawText(ctx, font, view, text, kMargin, kMargin, true);
     }
     if (watermark) DrawText(ctx, font, view, kWatermark, watermark_x, kWatermarkTop, false);
+    if (!toast.empty()) DrawText(ctx, font, view, toast.c_str(), (output_width - TextWidth(font, toast.c_str())) / 2, 64, true);
     width = game_width;
     if (R32(kQuads)) CallGuest(ctx, kFlush, {});
     CallGuest(ctx, kEnd, {});

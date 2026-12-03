@@ -19,6 +19,16 @@ using namespace layout;
 namespace d3d {
 void ViewScale(float xy);
 void NearDepth(float plane);
+void SkipDraws(bool skip);
+void DrawWeaponModel(uint64_t id);
+}
+
+// weapon packs (weapons_mod.cpp)
+namespace weapons_mod {
+bool BeginGunList();
+void EndGunList();
+void Shot(uint32_t weapon);
+float FireRate(uint32_t weapon);
 }
 
 namespace {
@@ -227,9 +237,16 @@ X86_FUNC(sub_00176F60) {
     bool list = ctx.esi == R32(kDisplay) + kDisplayDrawLists + kGunDrawList * kDrawListSize;
     bool scale = list && g_gun != 1;
     bool keep_near = list && game::Opt().viewmodel_fov > kGameFov;
+    // a weapon pack's model in place of the game's gun and arms: the list runs, its draws are dropped
+    bool pack = list && weapons_mod::BeginGunList();
     if (scale) d3d::ViewScale(g_gun);
     if (keep_near) d3d::NearDepth(kNearPlane);
+    if (pack) d3d::SkipDraws(true);
     __imp__sub_00176F60(ctx, base);
+    if (pack) {
+        d3d::SkipDraws(false);
+        weapons_mod::EndGunList();
+    }
     if (scale) d3d::ViewScale(1);
     if (keep_near) d3d::NearDepth(0);
 }
@@ -390,9 +407,10 @@ X86_FUNC(sub_001EEFD0) {
     bool shot = Rounds(weapon) < rounds;
     RestoreAmmo(weapon, kept);
     uint32_t me = R32(weapon + kWeaponOwner);
-    // the rapid fire cheat: a shot's wait, its fire mode's +0x20, is that many times shorter
-    uint32_t faster = std::clamp(game::Opt().rapid_fire, 1u, 4u);
-    if (shot && me == Player() && wait > 0) wait /= float(faster);
+    if (me == Player() && wait > rest + 1e-4f) weapons_mod::Shot(weapon);  // a new wait: the weapon fired
+    // the rapid fire cheat and a mod weapon's rate: a shot's wait, its fire mode's +0x20, is that many times shorter
+    float faster = float(std::clamp(game::Opt().rapid_fire, 1u, 4u)) * weapons_mod::FireRate(weapon);
+    if (shot && me == Player() && wait > 0) wait /= faster;
     if (me == Player()) {
         if (R32(weapon + kWeaponState) != 1 || wait != rest) g_idle_early = false;
         else if (g_idle_early) W32(me + kPlayerFireRequest, 0);  // the fire request is spent, as on the console

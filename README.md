@@ -52,6 +52,14 @@ A CHEATS page in the game's options menu (and the F10 overlay), beside RECOMP SE
 - **Player** - God Mode, One-Hit Kill.
 - **Game** - Game Speed, 25% to 200%; menus and FMVs keep their speed.
 
+### Mod Weapons
+New weapons, carried besides the game's, installed and removed as folders: no rebuild.
+- Each folder of `mods/weapons` beside `BLACK.exe` is a weapon: `model.pnr` (its first person model and animations), `weapon.txt` and its `.wav` sounds. Delete a folder to remove that weapon; without `mods/weapons` the game is as it was.
+- **F7** draws the next mod weapon, **F6** the one before, **F5** puts it away. The keys are set in `mods/weapons/settings.txt`.
+- A mod weapon has its own name, model, sounds, magazine and reserve (full again at each level's start), and its own damage and rate of fire.
+- The game cannot hold weapons it was not made with, so a mod weapon's shots go out through the game weapon in hand: its range, spread and the shots' look are that weapon's, scaled by the mod's `damage` and `fire_rate`. Changing the game weapon puts the mod weapon away and gives the game weapon its ammo back.
+- Direct3D 12 renderer only. Templates are in `tools/weapon_pack/template`, and `tools/weapon_pack/cs2black.py` converts CS 1.6 view models into mod weapons.
+
 ### Textures
 - **Texture Replacement** - Replaces the game's textures with the `.dds` or `.png` images in the `textures\replacement` folder beside the exe.
 - **Texture Dumping** - Saves every texture the game uses into the `textures\dumps` folder beside the exe.

@@ -1,0 +1,17 @@
+# mods/weapons/<folder>/weapon.txt: a weapon of its own. The folder also holds model.pnr and the .wav files.
+name = My Rifle
+# the shot's sound, a .wav in this folder, and its volume
+fire = shot.wav
+fire_volume = 1.0
+# 1 for a scoped weapon: it goes while aiming, so the game's scope shows
+hide_when_aiming = 0
+# times the damage and the rate of fire of the game weapon in hand, which fires its shots
+damage = 1.0
+fire_rate = 1.0
+# its own rounds: a magazine, and a reserve besides it, full again at each level's start.
+# magazine = 0 shares the ammo of the game weapon in hand
+magazine = 30
+reserve = 210
+# sounds a clip plays: event = Clip seconds file.wav (clips: Change, AttackIdle, Attack, Reload or ReloadA/B/C)
+event = Reload 0.5 clipout.wav
+event = Reload 1.5 clipin.wav

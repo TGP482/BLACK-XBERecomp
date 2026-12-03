@@ -1,0 +1,19 @@
+# Mod weapons, mods/weapons/settings.txt beside BLACK.exe
+# Keys: F1 to F12, a letter or a digit, NONE for no key
+next_key = F7
+prev_key = F6
+holster_key = F5
+# The game weapon's states that are a reload and a weapon change, for the mod's animations.
+# With log_states = 1 the game's log shows "weapons: state A -> B" lines to check them against.
+reload_states = 4, 5
+change_states = 8
+log_states = 0
+# The weapon's field of view, horizontal degrees on a 4:3 frame; the viewmodel FOV setting moves it too
+fov = 90
+# 1 draws models made for the left hand mirrored, in the right
+mirror = 1
+# 1 plays the mod's shot sound over the game's own
+fire_sound = 1
+volume = 1.0
+# Weapons with hide_when_aiming = 1 go at this zoom, for the game's scope to show
+aim_hide_zoom = 1.5
