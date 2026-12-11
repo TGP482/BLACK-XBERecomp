@@ -30,6 +30,8 @@
 #include "common/mouse_keyboard.h"
 #include "common/options.h"
 #include "common/translations.h"
+#include "d3d/backend_common.h"
+#include "gpu/backend.h"
 
 namespace app {
 
@@ -59,6 +61,8 @@ constexpr std::pair<ImGuiCol, ImVec4> kPanelColors[] = {
     {ImGuiCol_ScrollbarGrabActive, kHeading}, {ImGuiCol_Separator, kLine}, {ImGuiCol_NavHighlight, kHeading},
 };
 
+constexpr Renderer kRenderers[] = {Renderer::D3D12, Renderer::D3D11};
+const char* const kRendererNames[] = {"DIRECTX 12", "DIRECTX 11"};
 constexpr uint32_t kAnisoValues[] = {0, 2, 4, 8, 16};
 const char* const kAnisoNames[] = {"GAME DEFAULT", "2x", "4x", "8x", "16x"};
 constexpr uint32_t kDistances[] = {1, 2, 4, 8, 12, 16};
@@ -239,7 +243,7 @@ enum RowId { kDisplayMode, kResolution, kRenderResolution, kMaxFps, kVsync, kFps
              kGyroAiming, kGyroSensitivity, kAimAssist, kGyroAxis, kGyroButton, kGyroButtonMode, kGyroRecenter,
              kGyroCalibrate, kColourBlind, kSensitivityVertical, kAimHorizontal, kAimVertical, kInvertMouseX,
              kControllerVertical, kPadAimHorizontal, kPadAimVertical, kInvertPadX, kTextureReplacement,
-             kTextureDumping, kDumpFormat, kDeadZone };
+             kTextureDumping, kDumpFormat, kDeadZone, kRenderer };
 
 using rows::Kind;
 using rows::Row;
@@ -259,6 +263,7 @@ constexpr Row kSettingsRows[] = {
     {Kind::Value, kFmvScale, "FMV SCALE"},
     {Kind::Value, kColourBlind, "COLOUR BLIND MODE"},
     {Kind::Heading, -1, "GRAPHICS"},
+    {Kind::Value, kRenderer, "RENDERER"},
     {Kind::Value, kAmbientOcclusion, "AMBIENT OCCLUSION"},
     {Kind::Value, kMsaa, "MSAA"},
     {Kind::Value, kSmaa, "SMAA"},
@@ -484,10 +489,32 @@ bool StepDisplayRow(int id, int step, Settings& s, char (&text)[64]) {
     }
 }
 
+// a renderer this PC starts, checked once
+bool RendererSupported(Renderer r) {
+    static const bool d3d12 = gpu::D3D12Supported();
+    static const bool d3d11 = gpu::D3D11Supported();
+    return r == Renderer::D3D12 ? d3d12 : d3d11;
+}
+
+// the renderer the setting draws with, stepped first to the next one this PC starts; the swap is live
+void StepRenderer(int step, Settings& s, char (&text)[64]) {
+    int count = int(std::size(kRenderers));
+    int i = gpu::Renderer(s.renderer) == Renderer::D3D11 ? 1 : 0;
+    for (int tried = 0; step && tried < count; tried++) {
+        i = StepIndex(i, step, count);
+        if (RendererSupported(kRenderers[i])) break;
+    }
+    if (step) s.renderer = kRenderers[i];
+    std::snprintf(text, sizeof(text), "%s", kRendererNames[i]);
+}
+
 // the graphics rows that are no ON / OFF, stepped first; false for another row
 bool StepGraphicsRow(int id, int step, Settings& s, char (&text)[64]) {
     game::Options& o = game::Opt();
     switch (id) {
+        case kRenderer:
+            StepRenderer(step, s, text);
+            return true;
         case kMsaa:
             std::snprintf(text, sizeof(text), "%s", kMsaaNames[StepTable(kMsaaValues, o.msaa, step)]);
             return true;

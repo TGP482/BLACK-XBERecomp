@@ -237,6 +237,9 @@ constexpr int kRampRed = 0;
 constexpr int kRampGreen = 256;
 constexpr int kRampBlue = 512;
 
+// a feature level 11_0 Direct3D 11 device on a hardware adapter
+bool D3D11Supported();
+
 // diagnostics
 bool CaptureOn();  // F3 captures only with diag::CaptureDir set
 void LogPerf();    // once a second with diag::Perf

@@ -1,8 +1,18 @@
 // Direct3D 8 (XDK 5849) entry points the title calls, implemented on the host renderer.
 // Resource creation, locking and the XG helpers stay recompiled: they only manage memory.
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cwchar>
+#include <iterator>
 #include <map>
 #include <unordered_map>
 #include <unordered_set>
@@ -42,12 +52,6 @@ bool InCode(uint32_t va);  // cpu/dispatch.cpp
 namespace d3d {
 
 namespace {
-
-// A/B switch: 0 draws on the title's thread, as before
-#ifndef XBE_RENDER_THREAD
-#define XBE_RENDER_THREAD 1
-#endif
-constexpr bool kRenderThread = XBE_RENDER_THREAD;
 
 // D3D globals of this build
 constexpr uint32_t kDevice = SYM(D3D_Device);        // the static CDevice, g_pDevice points at it
@@ -376,9 +380,17 @@ void CreateBuffers(const PresentParams& p) {
 
 void EnsureBackend(uint32_t w, uint32_t h) {
     if (g_backend) return;
-    g_backend = gpu::CreateRenderer(app::Get().renderer);
-    if (!g_backend->Init(w, h)) LOGE("d3d: renderer init failed");
-    if (kRenderThread) g_backend = gpu::CreateThreadedBackend(std::move(g_backend));
+    app::Renderer renderer = gpu::Renderer(app::Get().renderer);
+    // the threaded backend keeps the size for a renderer swapped in later
+    g_backend = gpu::CreateThreadedBackend(gpu::CreateRenderer(renderer), renderer);
+    if (g_backend->Init(w, h)) return;
+    LOGE("d3d: renderer init failed");
+    wchar_t text[160];
+    swprintf(text, std::size(text),
+             L"%hs could not be started. Make sure your graphics card supports it and its driver is up to date.",
+             app::RendererName(renderer));
+    // no owner window: this runs on the title's thread and the window may already be fullscreen over the box
+    MessageBoxW(nullptr, text, app::kGame.title, MB_ICONERROR | MB_TOPMOST);
 }
 
 // the device fields the recompiled getters read: targets, super sampling and depth scale

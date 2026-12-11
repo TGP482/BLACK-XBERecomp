@@ -1,5 +1,6 @@
 #include "d3d/backend_common.h"
 
+#include <d3d11.h>
 #include <d3d12.h>
 #include <wrl/client.h>
 
@@ -865,6 +866,14 @@ bool D3D12Supported() {
     if (ad.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) return false;
     // no device out: the runtime only checks
     return SUCCEEDED(D3D12CreateDevice(adapter.Get(), D3D_FEATURE_LEVEL_11_0, __uuidof(ID3D12Device), nullptr));
+}
+
+bool D3D11Supported() {
+    const D3D_FEATURE_LEVEL level = D3D_FEATURE_LEVEL_11_0;
+    // no device out: the runtime only checks
+    HRESULT hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, &level, 1, D3D11_SDK_VERSION,
+                                   nullptr, nullptr, nullptr);
+    return SUCCEEDED(hr);
 }
 
 // no Vulkan renderer here: Wine and Proton's Vulkan default draws with Direct3D 12

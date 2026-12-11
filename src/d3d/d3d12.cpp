@@ -185,6 +185,7 @@ struct DrawTextures : StageInfo {
 
 class D3D12Backend final : public Backend, public Context {
 public:
+    ~D3D12Backend() override;
     bool Init(uint32_t width, uint32_t height) override;
     void Clear(const State& s, uint32_t count, const uint8_t* rects, uint32_t flags, uint32_t color, float z,
                uint32_t stencil) override;
@@ -199,6 +200,7 @@ public:
     void Flush() override;
     void SetGamma(const uint8_t* ramp) override;
     void WaitGpuFrame(uint64_t n) override;
+    bool Lost() override { return dev_ && FAILED(dev_->GetDeviceRemovedReason()); }
 
     ID3D12Device* Device() override { return dev_.Get(); }
     ID3D12GraphicsCommandList* List() override { return cl_.Get(); }
@@ -526,6 +528,7 @@ private:
     std::atomic<uint64_t> present_fence_[kFrames + 1] = {};  // by presents_, for WaitGpuFrame
     Assembled asm_;  // kept between draws for its buffers
     bool tearing_ = false;
+    bool ready_ = false;  // Init went through
     // HDR10 output: the window's display, the output asked and in use, the frame and panel targets it draws first
     HMONITOR hdr_mon_ = nullptr;
     bool hdr_display_ = false;
@@ -565,8 +568,19 @@ bool D3D12Backend::Init(uint32_t width, uint32_t height) {
                         ui_heap_->GetCPUDescriptorHandleForHeapStart(), ui_heap_->GetGPUDescriptorHandleForHeapStart());
     LoadSettings();
     Begin();
+    ready_ = true;
     LOGI("d3d12: %ux%u guest, %ux%u window, render scale %.3f", width, height, bb_w_, bb_h_, scale_);
     return true;
+}
+
+// another renderer may take the window next: the GPU finishes and ImGui lets go first
+D3D12Backend::~D3D12Backend() {
+    if (ready_) {
+        Flush();
+        std::lock_guard lock(app::UiLock());
+        ImGui_ImplDX12_Shutdown();
+    }
+    if (event_) CloseHandle(event_);
 }
 
 bool D3D12Backend::CreateDevice() {
