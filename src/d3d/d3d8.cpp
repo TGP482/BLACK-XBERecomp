@@ -11,7 +11,6 @@
 #include "common/menu.h"
 #include "common/options.h"
 #include "core/diag.h"
-#include "d3d/gpu_frame.h"
 #include "d3d/occlusion.h"
 #include "gpu/backend.h"
 #include "gpu/texture.h"
@@ -656,7 +655,7 @@ HLE_STDCALL(D3DDevice_Swap, 1) {
         g_backend->Present(SurfaceOf(g_buffers[1]));
         // the title records one frame while the GPU draws the one before it: a GPU bound frame rate then paces the
         // game like a frame rate cap, and the frame times the game measures match the frames shown
-        if (g_backend_presents) gpu::WaitGpuFrame(g_backend_presents - 1);
+        if (g_backend_presents) g_backend->WaitGpuFrame(g_backend_presents - 1);
         g_backend_presents++;
     }
     g_fog = {};
@@ -677,7 +676,8 @@ HLE_STDCALL(D3DDevice_Clear, 6) {
 
 HLE_STDCALL(D3DDevice_CopyRects, 5) {
     std::lock_guard<std::recursive_mutex> lock(g_lock);
-    if (g_backend) g_backend->Copy(SurfaceOf(a[0]), SurfaceOf(a[3]), a[2], a[1], a[4]);
+    // ApplyDeviceTargets keeps super sampling at 1
+    if (g_backend) g_backend->Copy(SurfaceOf(a[0]), SurfaceOf(a[3]), a[2], a[1], a[4], 1, 1);
     return 0;
 }
 

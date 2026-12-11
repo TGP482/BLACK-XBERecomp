@@ -811,7 +811,8 @@ public:
     void Clear(const State& s, uint32_t count, const uint8_t* rects, uint32_t flags, uint32_t color, float z,
                uint32_t stencil) override;
     void Draw(const State& s, uint32_t prim, uint32_t start, uint32_t count, const uint8_t* indices) override;
-    void Copy(const Surface& src, const Surface& dst, uint32_t count, uint32_t src_rects, uint32_t dst_points) override;
+    void Copy(const Surface& src, const Surface& dst, uint32_t count, uint32_t src_rects, uint32_t dst_points, float,
+              float) override;
     void Present(const Surface& front) override;
     void Sync(uint32_t data, uint32_t size) override;
     void SyncLate(uint32_t data) override;
@@ -819,7 +820,7 @@ public:
     void RecordLate(uint32_t data) override;
     void Flush() override;
     void SetGamma(const uint8_t* ramp) override;
-    void WaitGpuFrame(uint64_t n);
+    void WaitGpuFrame(uint64_t n) override;
 
     ID3D12Device* Device() override { return dev_.Get(); }
     ID3D12GraphicsCommandList* List() override { return cl_.Get(); }
@@ -3389,7 +3390,7 @@ void D3D12Backend::CopyByRegion(const Target& src_t, ID3D12Resource* src_res, D3
 }
 
 void D3D12Backend::Copy(const Surface& src, const Surface& dst, uint32_t count, uint32_t src_rects,
-                        uint32_t dst_points) {
+                        uint32_t dst_points, float, float) {
     PerfScope perf_copy{g_perf.copy};
     Target* src_t = FindTarget(src, false);
     if (cap_) {
@@ -4207,18 +4208,8 @@ void D3D12Backend::WaitGpuFrame(uint64_t n) {
     if (fence > fence_->GetCompletedValue()) fence_->SetEventOnCompletion(fence, nullptr);
 }
 
-D3D12Backend* g_d3d12 = nullptr;
-
 }  // namespace
 
-std::unique_ptr<Backend> CreateBackend() {
-    auto backend = std::make_unique<D3D12Backend>();
-    g_d3d12 = backend.get();
-    return backend;
-}
-
-void WaitGpuFrame(uint64_t n) {
-    if (g_d3d12) g_d3d12->WaitGpuFrame(n);
-}
+std::unique_ptr<Backend> CreateBackend() { return std::make_unique<D3D12Backend>(); }
 
 }  // namespace gpu
