@@ -1,4 +1,4 @@
-// The Direct3D 12 backend on a thread of its own. The title's render thread records each call with what the console
+// The renderer on a thread of its own. The title's render thread records each call with what the console
 // takes at call time (state changes, resource headers, indices, rects) and goes on; vertex, texture and surface memory
 // are read when the draw runs, as the console's GPU reads them after the call returns. The XDK's fences, busy checks
 // and locks wait for that.

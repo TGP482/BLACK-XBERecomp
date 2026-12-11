@@ -376,7 +376,7 @@ void CreateBuffers(const PresentParams& p) {
 
 void EnsureBackend(uint32_t w, uint32_t h) {
     if (g_backend) return;
-    g_backend = gpu::CreateBackend();
+    g_backend = gpu::CreateRenderer(app::Get().renderer);
     if (!g_backend->Init(w, h)) LOGE("d3d: renderer init failed");
     if (kRenderThread) g_backend = gpu::CreateThreadedBackend(std::move(g_backend));
 }

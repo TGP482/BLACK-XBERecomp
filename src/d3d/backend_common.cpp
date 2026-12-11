@@ -867,4 +867,14 @@ bool D3D12Supported() {
     return SUCCEEDED(D3D12CreateDevice(adapter.Get(), D3D_FEATURE_LEVEL_11_0, __uuidof(ID3D12Device), nullptr));
 }
 
+// no Vulkan renderer here: Wine and Proton's Vulkan default draws with Direct3D 12
+app::Renderer Renderer(app::Renderer setting) {
+    return setting == app::Renderer::D3D11 ? app::Renderer::D3D11 : app::Renderer::D3D12;
+}
+
+std::unique_ptr<Backend> CreateRenderer(app::Renderer setting) {
+    if (Renderer(setting) == app::Renderer::D3D11) return CreateD3D11Backend();
+    return CreateBackend();
+}
+
 }  // namespace gpu
