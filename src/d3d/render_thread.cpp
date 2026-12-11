@@ -237,7 +237,7 @@ public:
         if (!live_) return;
         if (inner_->Lost()) {
             Recover();
-        } else if (Renderer(app::Get().renderer) != renderer_) {
+        } else if (app::Get().renderer != renderer_) {
             SwapRenderer();
         }
     }
@@ -295,7 +295,7 @@ private:
     // on the title's thread with the render thread idle: the title's own calls to inner_ (DeliverLate, WaitGpuFrame)
     // are on this thread too
     void SwapRenderer() {
-        app::Renderer want = Renderer(app::Get().renderer);
+        app::Renderer want = app::Get().renderer;
         app::Renderer was = renderer_;
         Wait(Submit(), WaitFor::Flush, nullptr);
         LOGR("Renderer: %s to %s", app::RendererName(was), app::RendererName(want));
@@ -316,9 +316,9 @@ private:
         Restarted();
     }
 
-    // the other renderer, when it starts; the settings keep it
+    // the first other renderer that starts; the settings keep it
     bool StartOther(app::Renderer skip) {
-        for (app::Renderer r : {app::Renderer::D3D12, app::Renderer::D3D11}) {
+        for (app::Renderer r : {app::Renderer::D3D12, app::Renderer::D3D11, app::Renderer::Vulkan}) {
             if (r == skip) continue;
             inner_.reset();
             inner_ = CreateRenderer(r);
@@ -335,7 +335,7 @@ private:
         return false;
     }
 
-    // the same renderer again only when the other one does not start
+    // the same renderer again only when no other one starts
     void Recover() {
         app::Renderer lost = renderer_;
         LOGE("Renderer: %s lost the GPU", app::RendererName(lost));

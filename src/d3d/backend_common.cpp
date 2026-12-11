@@ -876,13 +876,9 @@ bool D3D11Supported() {
     return SUCCEEDED(hr);
 }
 
-// no Vulkan renderer here: Wine and Proton's Vulkan default draws with Direct3D 12
-app::Renderer Renderer(app::Renderer setting) {
-    return setting == app::Renderer::D3D11 ? app::Renderer::D3D11 : app::Renderer::D3D12;
-}
-
 std::unique_ptr<Backend> CreateRenderer(app::Renderer setting) {
-    if (Renderer(setting) == app::Renderer::D3D11) return CreateD3D11Backend();
+    if (setting == app::Renderer::D3D11) return CreateD3D11Backend();
+    if (setting == app::Renderer::Vulkan) return CreateVulkanBackend();
     return CreateBackend();
 }
 

@@ -70,6 +70,17 @@ float4 hdr10(O i) : SV_Target {
     float3 panel = to_linear(u.a > 0 ? u.rgb / u.a : 0) * p0.x;
     return float4(pq(mul(k709To2020, lerp(f, panel, u.a))), 1);
 }
+// SDR as Windows shows it on an HDR display: sRGB decoded, at SDR white
+float3 srgb_to_linear(float3 c) {
+    return lerp(c / 12.92, pow((c + 0.055) / 1.055, 2.4), step(0.04045, c));
+}
+float4 sdr10(O i) : SV_Target {
+    int3 px = int3(i.p.xy, 0);
+    float4 u = ui.Load(px);
+    float3 panel = u.a > 0 ? u.rgb / u.a : 0;
+    float3 c = srgb_to_linear(lerp(frame.Load(px).rgb, panel, u.a));
+    return float4(pq(mul(k709To2020, c) * p0.x), 1);
+}
 )";
 
 inline constexpr const char* kSmaaConfig = R"(

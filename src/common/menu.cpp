@@ -61,8 +61,8 @@ constexpr std::pair<ImGuiCol, ImVec4> kPanelColors[] = {
     {ImGuiCol_ScrollbarGrabActive, kHeading}, {ImGuiCol_Separator, kLine}, {ImGuiCol_NavHighlight, kHeading},
 };
 
-constexpr Renderer kRenderers[] = {Renderer::D3D12, Renderer::D3D11};
-const char* const kRendererNames[] = {"DIRECTX 12", "DIRECTX 11"};
+constexpr Renderer kRenderers[] = {Renderer::D3D12, Renderer::D3D11, Renderer::Vulkan};
+const char* const kRendererNames[] = {"DIRECTX 12", "DIRECTX 11", "VULKAN"};
 constexpr uint32_t kAnisoValues[] = {0, 2, 4, 8, 16};
 const char* const kAnisoNames[] = {"GAME DEFAULT", "2x", "4x", "8x", "16x"};
 constexpr uint32_t kDistances[] = {1, 2, 4, 8, 12, 16};
@@ -493,13 +493,15 @@ bool StepDisplayRow(int id, int step, Settings& s, char (&text)[64]) {
 bool RendererSupported(Renderer r) {
     static const bool d3d12 = gpu::D3D12Supported();
     static const bool d3d11 = gpu::D3D11Supported();
+    static const bool vulkan = gpu::VulkanSupported();
+    if (r == Renderer::Vulkan) return vulkan;
     return r == Renderer::D3D12 ? d3d12 : d3d11;
 }
 
 // the renderer the setting draws with, stepped first to the next one this PC starts; the swap is live
 void StepRenderer(int step, Settings& s, char (&text)[64]) {
     int count = int(std::size(kRenderers));
-    int i = gpu::Renderer(s.renderer) == Renderer::D3D11 ? 1 : 0;
+    int i = int(std::find(std::begin(kRenderers), std::end(kRenderers), s.renderer) - std::begin(kRenderers));
     for (int tried = 0; step && tried < count; tried++) {
         i = StepIndex(i, step, count);
         if (RendererSupported(kRenderers[i])) break;
