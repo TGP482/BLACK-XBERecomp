@@ -333,7 +333,6 @@ private:
     bool WantsMotion(const State& s, const Assembled& a) const;
     void UploadMotionConstants(const State& s, const DrawShaders& sh, const DrawConstants& c, uint64_t signature);
     void ResolveTaa(const State& s, Target& rt, Target& ds);
-    void LogMotion();
     D3D12_CPU_DESCRIPTOR_HANDLE SceneView(int i) {
         return Cpu(rtv_heap_.Get(), kRtvCount + kFrames + kAoTargets + kOutTargets + kSmaaTargets + i, rtv_inc_);
     }
@@ -525,19 +524,7 @@ private:
     uint32_t ao_w_ = 0;
     uint32_t ao_h_ = 0;
     uint64_t ao_frame_ = 0;  // presents_ plus one when the pass last ran, 0 before it ever did
-    // the camera's pass: its colour surface, cameras and jitter
-    struct ScenePass {
-        bool open = false;
-        uint32_t rt = 0;
-        MotionCamera camera;
-        MotionCamera last;
-        bool has_camera = false;
-        bool has_last = false;
-        uint64_t begun = 0;  // presents_ at the last begin
-        uint64_t flushed = UINT64_MAX;  // presents_ at the last flush, which reuses that frame's upload ring
-        uint32_t jitters = 0;
-        float jitter[2] = {};  // host pixels the pass's draws are offset by
-    } pass_;
+    ScenePass pass_;
     MotionHistory motion_history_;
     // the pass's motion target, then TAA's histories
     ComPtr<ID3D12Resource> scene_[kSceneTargets];
@@ -549,12 +536,7 @@ private:
     bool want_motion_ = false;   // the draw is in the camera's pass
     bool bound_motion_ = false;  // the motion target is bound beside bound_rt_
     D3D12_GPU_VIRTUAL_ADDRESS vsc_gpu_ = 0;  // the draw's vertex constants as uploaded, still there next frame
-    // diagnostic: render thread time in motion draws' matches, their count and matches, logged by LogMotion
-    double motion_ms_ = 0;
-    uint64_t motion_draws_ = 0;
-    uint64_t motion_matched_ = 0;
-    uint64_t motion_kept_ = 0;  // passes matched against the frame before
-    uint64_t taa_resolves_ = 0;
+    MotionStats motion_stats_;
     // surfaces locked without a wait: copies in flight, the newest finished one goes to guest memory
     struct Late {
         ComPtr<ID3D12Resource> rb[kFrames];
@@ -1217,18 +1199,10 @@ void D3D12Backend::SceneBegin(const State& s) {
     pass_.open = false;
     Target* rt = game::Opt().taa ? EnsureTarget(s.rt, false) : nullptr;
     if (!rt || Ms(*rt) != 1 || !EnsureSceneTargets(rt->w, rt->h)) return;
-    // a draw's match is last frame's, its constants still in the upload ring: the pass before must have been the
-    // frame before, which never flushed
-    bool keep = pass_.begun + 1 == presents_ && pass_.flushed != pass_.begun;
+    // a match's constants are read where last frame uploaded them
+    bool keep = pass_.Begin(s.rt.data, presents_);
     motion_history_.Begin(keep);
-    motion_kept_ += keep ? 1 : 0;
-    pass_.open = true;
-    pass_.rt = s.rt.data;
-    pass_.has_camera = false;
-    pass_.begun = presents_;
-    uint32_t i = pass_.jitters++ % kTaaPhases + 1;
-    pass_.jitter[0] = Halton(i, 2) - 0.5f;
-    pass_.jitter[1] = Halton(i, 3) - 0.5f;
+    motion_stats_.kept += keep ? 1 : 0;
     Transition(scene_[0].Get(), scene_state_[0], D3D12_RESOURCE_STATE_RENDER_TARGET);
     const float none[4] = {kNoMotion, kNoMotion, 0, 0};
     cl_->ClearRenderTargetView(SceneView(0), none, 0, nullptr);
@@ -1237,13 +1211,11 @@ void D3D12Backend::SceneBegin(const State& s) {
 // the camera's pass ends: TAA resolves its colour before the post effects read it
 void D3D12Backend::SceneEnd(const State& s) {
     if (!pass_.open) return;
-    pass_.open = false;
     Target* rt = FindTarget(s.rt, false);
     Target* ds = FindTarget(s.zs, true);
     bool same = rt && ds && s.rt.data == pass_.rt && ds->w == rt->w && ds->h == rt->h;
     if (same && MotionFits(*rt) && Ms(*ds) == 1) ResolveTaa(s, *rt, *ds);
-    pass_.last = pass_.camera;
-    pass_.has_last = pass_.has_camera;
+    pass_.End();
 }
 
 bool D3D12Backend::EnsureSceneTargets(uint32_t w, uint32_t h) {
@@ -1296,9 +1268,9 @@ void D3D12Backend::UploadMotionConstants(const State& s, const DrawShaders& sh, 
     std::memcpy(m->opt, opt, sizeof(opt));
     cl_->SetGraphicsRootConstantBufferView(4, last && sh.prog ? last->gpu : vsc_gpu_);
     cl_->SetGraphicsRootConstantBufferView(5, mc.gpu);
-    motion_ms_ += PerfMs(t);
-    motion_draws_++;
-    motion_matched_ += last ? 1 : 0;
+    motion_stats_.ms += PerfMs(t);
+    motion_stats_.draws++;
+    motion_stats_.matched += last ? 1 : 0;
 }
 
 // the scene, last frame's history, the motion and the depth into the next history, which then takes the scene's
@@ -1330,19 +1302,7 @@ void D3D12Backend::ResolveTaa(const State& s, Target& rt, Target& ds) {
     rt.drawn = true;
     taa_now_ ^= 1;
     taa_last_ = presents_ + 1;
-    LogMotion();
-}
-
-void D3D12Backend::LogMotion() {
-    constexpr uint64_t kMotionLogEvery = 1000;  // resolves
-    if (++taa_resolves_ % kMotionLogEvery) return;
-    LOGR("taa: %.3f ms a frame matching motion draws, %.0f draws, %.0f matched, %llu of %llu passes kept",
-         motion_ms_ / kMotionLogEvery, double(motion_draws_) / kMotionLogEvery,
-         double(motion_matched_) / kMotionLogEvery, motion_kept_, kMotionLogEvery);
-    motion_ms_ = 0;
-    motion_kept_ = 0;
-    motion_draws_ = 0;
-    motion_matched_ = 0;
+    motion_stats_.Resolved();
 }
 
 bool D3D12Backend::FullPass(const char* hlsl, const char* entry, DXGI_FORMAT rtv, D3D12_CPU_DESCRIPTOR_HANDLE rh,
@@ -2374,9 +2334,7 @@ void D3D12Backend::Clear(const State& s, uint32_t count, const uint8_t* rects, u
         return;
     }
     if (flags & kClearSceneCamera) {
-        if (count != kCameraRects || !rects || !pass_.open) return;
-        std::memcpy(&pass_.camera, rects, sizeof(pass_.camera));
-        pass_.has_camera = Perspective(pass_.camera.proj);
+        pass_.Camera(count, rects);
         return;
     }
     if (flags & kClearSceneEnd) {

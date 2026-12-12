@@ -5,6 +5,7 @@
 #include <cstring>
 #include <utility>
 
+#include "core/log.h"
 #include "gpu/shaders.h"
 
 namespace gpu {
@@ -86,6 +87,39 @@ float Gap(const uint8_t* a, const uint8_t* b, uint32_t size, float limit) {
 }
 
 }  // namespace
+
+bool ScenePass::Begin(uint32_t rt_data, uint64_t presents) {
+    bool keep = begun + 1 == presents && flushed != begun;
+    open = true;
+    rt = rt_data;
+    has_camera = false;
+    begun = presents;
+    uint32_t i = jitters++ % kTaaPhases + 1;
+    jitter[0] = Halton(i, 2) - 0.5f;
+    jitter[1] = Halton(i, 3) - 0.5f;
+    return keep;
+}
+
+void ScenePass::Camera(uint32_t count, const uint8_t* rects) {
+    if (count != kCameraRects || !rects || !open) return;
+    std::memcpy(&camera, rects, sizeof(camera));
+    has_camera = Perspective(camera.proj);
+}
+
+void ScenePass::End() {
+    open = false;
+    last = camera;
+    has_last = has_camera;
+}
+
+void MotionStats::Resolved() {
+    constexpr uint64_t kMotionLogEvery = 1000;
+    if (++resolves % kMotionLogEvery) return;
+    LOGR("taa: %.3f ms a frame matching motion draws, %.0f draws, %.0f matched, %llu of %llu passes kept",
+         ms / kMotionLogEvery, double(draws) / kMotionLogEvery, double(matched) / kMotionLogEvery, kept,
+         kMotionLogEvery);
+    *this = {.resolves = resolves};
+}
 
 void MultiplyMatrix(const float a[16], const float b[16], float out[16]) {
     for (int r = 0; r < 4; r++) {

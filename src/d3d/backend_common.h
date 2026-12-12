@@ -68,7 +68,6 @@ constexpr uint32_t kAoStencilBit = 0x80;
 // TAA: the camera pass's motion in uv, then the resolved scene kept for the next frame
 constexpr DXGI_FORMAT kMotionFormat = DXGI_FORMAT_R16G16_FLOAT;
 constexpr DXGI_FORMAT kHistoryFormat = DXGI_FORMAT_R16G16B16A16_FLOAT;
-constexpr uint32_t kTaaPhases = 8;  // Halton 2 and 3 jitter positions before they repeat
 
 // perf diagnostic: where a frame's time goes, logged once a second with diag::Perf
 using PerfClock = std::chrono::steady_clock;

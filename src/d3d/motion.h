@@ -18,6 +18,7 @@ constexpr uint32_t kClearScene = kClearSceneBegin | kClearSceneCamera | kClearSc
 
 // a draw without last frame's position: the resolve reprojects the depth there
 constexpr float kNoMotion = 32768.0f;
+constexpr uint32_t kTaaPhases = 8;  // Halton 2 and 3 jitter positions before they repeat
 
 // how a motion draw writes its motion, PsoKey::motion
 enum : uint32_t {
@@ -46,6 +47,36 @@ struct TaaConstants {
     float proj[4];
     float zp[4];
     float back[16];
+};
+
+// the camera's pass as a renderer follows it: its colour surface, cameras and jitter
+struct ScenePass {
+    bool open = false;
+    uint32_t rt = 0;
+    MotionCamera camera;
+    MotionCamera last;
+    bool has_camera = false;
+    bool has_last = false;
+    uint64_t begun = 0;             // presents at the last begin
+    uint64_t flushed = UINT64_MAX;  // presents at the last flush that reused that frame's constant uploads
+    uint32_t jitters = 0;
+    float jitter[2] = {};  // host pixels the pass's draws are offset by
+    // opens the pass with the next jitter; true when last frame's draws can be matched: the pass before was the
+    // frame before, which never flushed
+    bool Begin(uint32_t rt_data, uint64_t presents);
+    void Camera(uint32_t count, const uint8_t* rects);
+    void End();
+};
+
+// diagnostic: render thread time matching motion draws, their count, matches and passes matched to the frame before
+struct MotionStats {
+    double ms = 0;
+    uint64_t draws = 0;
+    uint64_t matched = 0;
+    uint64_t kept = 0;
+    uint64_t resolves = 0;
+    // after each resolve, logs every kMotionLogEvery
+    void Resolved();
 };
 
 void MultiplyMatrix(const float a[16], const float b[16], float out[16]);

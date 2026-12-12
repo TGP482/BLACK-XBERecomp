@@ -203,12 +203,13 @@ struct StateKey {
     uint32_t fill, cull, ccw, unclipped, msaa;
     int32_t zbias;
     float zslope;
+    uint32_t motion;
 };
 
 StateKey MakeStateKey(const PsoKey& k) {
     return {k.blend, k.src,    k.dst,    k.op,    k.wmask,  k.zen,  k.zwrite,    k.zfunc,
             k.sten,  k.sfunc,  k.smask,  k.swmask, k.sfail, k.szfail, k.spass,    k.fill,
-            k.cull,  k.ccw,    k.unclipped, k.msaa, k.zbias, k.zslope};
+            k.cull,  k.ccw,    k.unclipped, k.msaa, k.zbias, k.zslope, k.motion};
 }
 
 struct States {
@@ -312,6 +313,15 @@ private:
     bool EnsureOcclusionTargets(uint32_t w, uint32_t h);
     bool EnsureStencilView(Target& ds);
     bool OcclusionPass(const AoPass& a, float c[kAoConstants], const D3D11_RECT& rect, uint32_t w, uint32_t h);
+
+    // motion vectors and TAA: the camera's pass jittered, its draws' motion beside their colour, resolved at its end
+    void SceneBegin(const State& s);
+    void SceneEnd(const State& s);
+    bool EnsureSceneTargets(uint32_t w, uint32_t h);
+    bool MotionFits(const Target& rt) const;
+    bool WantsMotion(const State& s, const Assembled& a) const;
+    void UploadMotionConstants(const State& s, const DrawShaders& sh, const DrawConstants& c, uint64_t signature);
+    void ResolveTaa(const State& s, Target& rt, Target& ds);
 
     // Draw, in call order, each callee right after its caller
     bool DepthCopy(const State& s);
@@ -464,6 +474,19 @@ private:
     // ambient occlusion: the raw pass and its first blur, each with view z beside it
     PassTarget ao_[kAoTargets];
     uint64_t ao_frame_ = 0;  // presents_ plus one when the pass last ran, 0 before it ever did
+
+    // the camera's pass, its draws' last constants, its motion target and TAA's histories
+    ScenePass pass_;
+    MotionHistory motion_history_;
+    MotionStats motion_stats_;
+    PassTarget motion_;
+    PassTarget history_[2];
+    uint32_t taa_now_ = 0;   // TAA writes history_[taa_now_] next
+    uint64_t taa_last_ = 0;  // presents_ plus one when it last resolved, 0 before it ever did
+    bool want_motion_ = false;   // the draw is in the camera's pass
+    bool bound_motion_ = false;  // the motion target is bound beside bound_rt_
+    ComPtr<ID3D11Buffer> last_cb_;    // b2
+    ComPtr<ID3D11Buffer> motion_cb_;  // b3
 
     // HDR10 output: the window's display, the output asked and in use, the frame and panel targets it draws first
     HMONITOR hdr_mon_ = nullptr;
@@ -625,6 +648,10 @@ void D3D11Backend::CreateBuffers() {
     dev_->CreateBuffer(&bd, nullptr, &dc_cb_);
     bd.ByteWidth = kPassConstantBytes;
     dev_->CreateBuffer(&bd, nullptr, &pass_cb_);
+    bd.ByteWidth = UINT(sizeof(State::vsc));
+    dev_->CreateBuffer(&bd, nullptr, &last_cb_);
+    bd.ByteWidth = UINT(sizeof(MotionConstants));
+    dev_->CreateBuffer(&bd, nullptr, &motion_cb_);
     // gamma ramp as a 256 x 1 lookup
     D3D11_TEXTURE2D_DESC td = Texture2DDesc(kBgra, 256, 1);
     dev_->CreateTexture2D(&td, nullptr, &lut_);
@@ -1109,6 +1136,104 @@ bool D3D11Backend::OcclusionPass(const AoPass& a, float c[kAoConstants], const D
     return true;
 }
 
+// Motion vectors and TAA
+
+// the camera's pass begins: its draws write their motion beside their colour, offset by the next jitter
+void D3D11Backend::SceneBegin(const State& s) {
+    pass_.open = false;
+    Target* rt = game::Opt().taa ? EnsureTarget(s.rt, false) : nullptr;
+    if (!rt || rt->samples != 1 || !EnsureSceneTargets(rt->w, rt->h)) return;
+    bool keep = pass_.Begin(s.rt.data, presents_);
+    motion_history_.Begin(keep);
+    motion_stats_.kept += keep ? 1 : 0;
+    const float none[4] = {kNoMotion, kNoMotion, 0, 0};
+    ctx_->ClearRenderTargetView(motion_.rtv.Get(), none);
+}
+
+// the camera's pass ends: TAA resolves its colour before the post effects read it
+void D3D11Backend::SceneEnd(const State& s) {
+    if (!pass_.open) return;
+    Target* rt = FindTarget(s.rt, false);
+    Target* ds = FindTarget(s.zs, true);
+    bool same = rt && ds && s.rt.data == pass_.rt && ds->w == rt->w && ds->h == rt->h;
+    if (same && MotionFits(*rt) && ds->samples == 1) ResolveTaa(s, *rt, *ds);
+    pass_.End();
+}
+
+bool D3D11Backend::EnsureSceneTargets(uint32_t w, uint32_t h) {
+    if (history_[1].res && motion_.w == w && motion_.h == h) return true;
+    bool made = CreatePassTarget(motion_, kMotionFormat, w, h) && CreatePassTarget(history_[0], kHistoryFormat, w, h) &&
+                CreatePassTarget(history_[1], kHistoryFormat, w, h);
+    if (!made) {
+        LOGE("d3d11: no %ux%u TAA target", w, h);
+        history_[1] = {};
+        return false;
+    }
+    taa_last_ = 0;
+    return true;
+}
+
+bool D3D11Backend::MotionFits(const Target& rt) const {
+    return rt.w == motion_.w && rt.h == motion_.h && rt.samples == 1;
+}
+
+bool D3D11Backend::WantsMotion(const State& s, const Assembled& a) const {
+    return pass_.open && s.rt.data == pass_.rt && !a.pretransformed;
+}
+
+// b2 last frame's vertex program constants of the same draw, b3 its fixed function matrix and the jitter
+void D3D11Backend::UploadMotionConstants(const State& s, const DrawShaders& sh, const DrawConstants& c,
+                                         uint64_t signature) {
+    auto t = PerfClock::now();
+    const void* now = sh.prog ? static_cast<const void*>(s.vsc.data()) : c.wvp;
+    uint32_t size = sh.prog ? sizeof(s.vsc) : sizeof(c.wvp);
+    const auto* bytes = static_cast<const uint8_t*>(now);
+    const MotionHistory::Draw* last = motion_history_.Match(signature, bytes, size, 0);
+    MotionConstants m{};
+    if (last && sh.prog) WriteConstants(last_cb_.Get(), motion_history_.Bytes(*last), size);
+    if (last && !sh.prog) std::memcpy(m.wvp, motion_history_.Bytes(*last), size);
+    float jitter_x = 2 * pass_.jitter[0] / float(bound_rt_->w);
+    float jitter_y = -2 * pass_.jitter[1] / float(bound_rt_->h);
+    const float opt[4] = {last ? 1.0f : 0.0f, jitter_x, jitter_y, 0};
+    std::memcpy(m.opt, opt, sizeof(opt));
+    WriteConstants(motion_cb_.Get(), &m, sizeof(m));
+    ID3D11Buffer* cbs[2] = {last_cb_.Get(), motion_cb_.Get()};
+    ctx_->VSSetConstantBuffers(2, 2, cbs);
+    motion_stats_.ms += PerfMs(t);
+    motion_stats_.draws++;
+    motion_stats_.matched += last ? 1 : 0;
+}
+
+constexpr uint64_t kTaaPassKey = 0x7AA;
+
+// the scene, last frame's history, the motion and the depth into the next history, which then takes the scene's
+// place
+void D3D11Backend::ResolveTaa(const State& s, Target& rt, Target& ds) {
+    const Pass* pass = EnsurePass(kTaaPassKey, kTaaHlsl, "vs", "taa");
+    if (!pass) return;
+    TaaConstants c{};
+    if (pass_.has_camera) FillTaaConstants(pass_.camera, pass_.has_last ? pass_.last : pass_.camera, s.viewport, c);
+    bool reset = taa_last_ != presents_ || !pass_.has_camera;
+    const float opt[4] = {pass_.jitter[0] / float(rt.w), pass_.jitter[1] / float(rt.h), reset ? 1.0f : 0.0f, 0};
+    std::memcpy(c.opt, opt, sizeof(opt));
+    PassTarget& out = history_[taa_now_];
+    SetBlitTarget(out.rtv.Get(), rt.w, rt.h);
+    ID3D11ShaderResourceView* views[4] = {rt.srv.Get(), history_[taa_now_ ^ 1].srv.Get(), motion_.srv.Get(),
+                                          ds.srv.Get()};
+    ctx_->PSSetShaderResources(0, 4, views);
+    BindPass(*pass, &c, sizeof(c));
+    ctx_->Draw(3, 0);
+    ID3D11ShaderResourceView* none[4] = {};
+    ctx_->PSSetShaderResources(0, 4, none);
+    SetBlitTarget(rt.rtv.Get(), rt.w, rt.h);
+    const float whole[4] = {0, 0, 1, 1};
+    Blit(out.srv.Get(), whole, {.alpha = true});
+    MarkDrawn(rt);
+    taa_now_ ^= 1;
+    taa_last_ = presents_ + 1;
+    motion_stats_.Resolved();
+}
+
 // a depth buffer drawn as colour into another depth buffer's memory: copied as depth
 bool D3D11Backend::DepthCopy(const State& s) {
     TextureDesc d;
@@ -1145,16 +1270,19 @@ bool D3D11Backend::BindTargets(const State& s) {
     Target* ds = s.rs[kRsZEnable] || s.rs[kRsStencilEnable] ? EnsureTarget(s.zs, true) : nullptr;
     if (rt && ds && (rt->w != ds->w || rt->h != ds->h || rt->samples != ds->samples)) ds = nullptr;
     if (!rt && !ds) return false;
+    bool motion = want_motion_ && rt && MotionFits(*rt);
     if (rt) {
         if (LatchCpuWrite(*rt)) UploadTarget(*rt, s.rt);
         MarkDrawn(*rt);
     }
     if (ds) MarkDrawn(*ds);
-    if (rt != bound_rt_ || ds != bound_ds_) {
-        ID3D11RenderTargetView* rtv = rt ? rt->rtv.Get() : nullptr;
-        ctx_->OMSetRenderTargets(rt ? 1 : 0, rt ? &rtv : nullptr, ds ? ds->dsv.Get() : nullptr);
+    if (rt != bound_rt_ || ds != bound_ds_ || motion != bound_motion_) {
+        ID3D11RenderTargetView* rtv[2] = {rt ? rt->rtv.Get() : nullptr, motion_.rtv.Get()};
+        UINT targets = rt ? (motion ? 2 : 1) : 0;
+        ctx_->OMSetRenderTargets(targets, rt ? rtv : nullptr, ds ? ds->dsv.Get() : nullptr);
         bound_rt_ = rt;
         bound_ds_ = ds;
+        bound_motion_ = motion;
     }
     return true;
 }
@@ -1167,7 +1295,9 @@ void D3D11Backend::EnsureVertexShader(const State& s, const Assembled& a, DrawSh
         sh.vs_code = blobs_[sh.vh].Get();
         return;
     }
-    sh.vs_code = Compile(VertexHlsl(s, a, sh), "main", "vs_5_0", sh.vh);
+    std::string src = VertexHlsl(s, a, sh);
+    if (sh.motion) src = MotionVertexHlsl(std::move(src), sh.prog);
+    sh.vs_code = Compile(src, "main", "vs_5_0", sh.vh);
     shader_src_[sh.vkey] = sh.vh;
 }
 
@@ -1421,6 +1551,7 @@ void D3D11Backend::EnsurePixelShader(const PixelKey& pk, DrawShaders& sh) {
     }
     std::string src = PixelHlsl(pk);
     if (sh.near_depth) src = NearDepthHlsl(std::move(src));
+    if (sh.motion) src = MotionPixelHlsl(std::move(src));
     sh.ps_code = Compile(src, "main", "ps_5_0", sh.ph);
     shader_src_[sh.pkey ^ kPixelKeySalt] = sh.ph;
 }
@@ -1501,6 +1632,17 @@ const States& D3D11Backend::EnsureStates(const PsoKey& k) {
     b.DestBlendAlpha = Blend(k.dst, true);
     b.BlendOpAlpha = BlendOp(k.op);
     b.RenderTargetWriteMask = UINT8(k.wmask);
+    if (k.motion) {
+        // a blended draw's alpha is 0 or 1 here: its motion replaces what lies under it or leaves it
+        bd.IndependentBlendEnable = TRUE;
+        auto& m = bd.RenderTarget[1];
+        m.BlendEnable = k.motion == kMotionBlended;
+        m.SrcBlend = m.SrcBlendAlpha = D3D11_BLEND_SRC_ALPHA;
+        m.DestBlend = m.DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
+        m.BlendOp = m.BlendOpAlpha = D3D11_BLEND_OP_ADD;
+        UINT8 rg = D3D11_COLOR_WRITE_ENABLE_RED | D3D11_COLOR_WRITE_ENABLE_GREEN;
+        m.RenderTargetWriteMask = k.motion == kMotionHidden ? 0 : rg;
+    }
     dev_->CreateBlendState(&bd, &st.blend);
     D3D11_DEPTH_STENCIL_DESC dd{};
     dd.DepthEnable = k.zen;
@@ -1711,12 +1853,14 @@ void D3D11Backend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t 
     if (DepthCopy(s)) return;
     Assembled& a = asm_;
     if (!AssembleDraw(s, prim, start, count, indices, a)) return;
+    want_motion_ = WantsMotion(s, a);
     if (!BindTargets(s)) return;
 
     // vertex shader
     DrawShaders sh = ClassifyShaders(s, a);
     if (sh.prog) EnsureProgramHash(s);
-    sh.vkey = VertexKey(s, a, sh);
+    sh.motion = bound_motion_;
+    sh.vkey = VertexKey(s, a, sh) ^ (sh.motion ? kMotionSalt : 0);
     EnsureVertexShader(s, a, sh);
 
     // stage textures, then the pixel shader made for them
@@ -1724,13 +1868,14 @@ void D3D11Backend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t 
     if (!BindStageTexturesAndTargets(s, stages)) return;
     PixelKey pk = MakePixelKey(s, stages.info);
     sh.near_depth = NearDepth(s);
-    sh.pkey = Hash(&pk, sizeof(pk)) ^ (sh.near_depth ? kNearDepthSalt : 0);
+    sh.pkey = Hash(&pk, sizeof(pk)) ^ (sh.near_depth ? kNearDepthSalt : 0) ^ (sh.motion ? kMotionSalt : 0);
     EnsurePixelShader(pk, sh);
     if (!sh.vs_code || !sh.ps_code) return;
 
     // shaders and states
     PsoKey k;
     BuildPipelineKey(s, a, sh.vh, sh.ph, k);
+    if (sh.motion) k.motion = MotionWrite(k);
     const Program* prog = EnsureProgram(k, sh.vs_code, sh.ps_code);
     if (!prog->vs) return;
     ctx_->VSSetShader(prog->vs.Get(), nullptr, 0);
@@ -1743,6 +1888,7 @@ void D3D11Backend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t 
     SurfaceSize(bound_rt_ ? s.rt : s.zs, size.w, size.h);
     DrawConstants c{};
     UploadConstants(s, sh, stages, size, c);
+    if (sh.motion) UploadMotionConstants(s, sh, c, DrawSignature(s, sh.vkey, prim, start, count));
 
     if (cap_.file) {
         WriteDrawLine(cap_, s, {prim, count, bound_ds_ ? s.zs.data : 0}, k, c);
@@ -1821,8 +1967,18 @@ void D3D11Backend::ClearRects(Target& t, const ClearArgs& c, const std::vector<D
 
 void D3D11Backend::Clear(const State& s, uint32_t count, const uint8_t* rects, uint32_t flags, uint32_t color, float z,
                          uint32_t stencil) {
-    // motion vectors and TAA are drawn by Direct3D 12 alone so far
-    if (flags & kClearScene) return;
+    if (flags & kClearSceneBegin) {
+        SceneBegin(s);
+        return;
+    }
+    if (flags & kClearSceneCamera) {
+        pass_.Camera(count, rects);
+        return;
+    }
+    if (flags & kClearSceneEnd) {
+        SceneEnd(s);
+        return;
+    }
     if (flags & kClearOcclusion) {
         if (count != kOcclusionRects || !rects) return;
         float p[4 * kOcclusionRects];
@@ -2200,6 +2356,7 @@ void D3D11Backend::CountFps() {
 
 void D3D11Backend::Present(const Surface& front) {
     PerfScope perf_present{g_perf.present};
+    pass_.open = false;
     if (cap_.file) {
         FinishCapture(front);
     } else if (g_capture.exchange(false) && CaptureOn()) {
