@@ -68,7 +68,8 @@ const char* const kAnisoNames[] = {"GAME DEFAULT", "2x", "4x", "8x", "16x"};
 constexpr uint32_t kDistances[] = {1, 2, 4, 8, 12, 16};
 const char* const kDistanceNames[] = {"GAME DEFAULT", "2x", "4x", "8x", "12x", "16x"};
 constexpr uint32_t kMsaaValues[] = {0, 2, 4, 8};
-const char* const kMsaaNames[] = {"OFF", "2x", "4x", "8x"};
+// MSAA's sample counts, then TAA
+const char* const kAntiAliasingNames[] = {"OFF", "2x MSAA", "4x MSAA", "8x MSAA", "TAA"};
 constexpr uint32_t kAoValues[] = {0, 1, 2};
 const char* const kAoNames[] = {"OFF", "SSAO", "GTAO"};
 constexpr uint32_t kFmvScales[] = {0, 1};
@@ -265,7 +266,7 @@ constexpr Row kSettingsRows[] = {
     {Kind::Heading, -1, "GRAPHICS"},
     {Kind::Value, kRenderer, "RENDERER"},
     {Kind::Value, kAmbientOcclusion, "AMBIENT OCCLUSION"},
-    {Kind::Value, kMsaa, "MSAA"},
+    {Kind::Value, kMsaa, "ANTI ALIASING"},
     {Kind::Value, kSmaa, "SMAA"},
     {Kind::Value, kAniso, "ANISOTROPIC FILTERING"},
     {Kind::Value, kDrawDistance, "DRAW DISTANCE"},
@@ -517,9 +518,17 @@ bool StepGraphicsRow(int id, int step, Settings& s, char (&text)[64]) {
         case kRenderer:
             StepRenderer(step, s, text);
             return true;
-        case kMsaa:
-            std::snprintf(text, sizeof(text), "%s", kMsaaNames[StepTable(kMsaaValues, o.msaa, step)]);
+        case kMsaa: {
+            constexpr int kTaa = int(std::size(kMsaaValues));
+            int i = o.taa ? kTaa : NearestIndex(kMsaaValues, kTaa, o.msaa);
+            if (step) {
+                i = StepIndex(i, step, kTaa + 1);
+                o.taa = i == kTaa;
+                o.msaa = o.taa ? 0 : kMsaaValues[i];
+            }
+            std::snprintf(text, sizeof(text), "%s", kAntiAliasingNames[i]);
             return true;
+        }
         case kAniso:
             std::snprintf(text, sizeof(text), "%s", kAnisoNames[StepTable(kAnisoValues, s.aniso, step)]);
             return true;

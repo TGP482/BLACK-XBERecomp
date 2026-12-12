@@ -264,6 +264,7 @@ const app::GameInfo app::kGame = {
                 {"walk_speed", nullptr, &game::Opt().walk_speed},
                 {"fov", nullptr, &game::Opt().fov},
                 {"msaa", nullptr, &game::Opt().msaa},
+                {"taa", &game::Opt().taa, nullptr},
                 {"smaa", &game::Opt().smaa, nullptr},
                 {"pause_on_focus_loss", &game::Opt().pause_on_focus_loss, nullptr},
                 {"draw_distance", nullptr, &game::Opt().draw_distance},

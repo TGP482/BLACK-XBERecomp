@@ -580,6 +580,19 @@ on_false = 0x213A0
 at = 0x1EE9A5
 call = "AmbientOcclusion"
 
+# src/game/motion_vectors.cpp
+[[hook]]
+at = 0x1EE90A
+call = "SceneBegin"
+
+[[hook]]
+at = 0x1EE9A5
+call = "SceneCamera"
+
+[[hook]]
+at = 0x1EEAFB
+call = "SceneEnd"
+
 # src/game/language.cpp
 [[hook]]
 at = 0x1F8120

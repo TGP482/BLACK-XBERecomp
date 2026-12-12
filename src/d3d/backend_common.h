@@ -20,6 +20,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "d3d/motion.h"
 #include "d3d/occlusion.h"
 #include "d3d/pass_hlsl.h"
 #include "gpu/backend.h"
@@ -63,6 +64,11 @@ constexpr int kAoStepX = 14;
 constexpr int kAoStepY = 15;
 // stencil bit 7 marks a blended or alpha tested surface for the occlusion pass; the game never tests stencil
 constexpr uint32_t kAoStencilBit = 0x80;
+
+// TAA: the camera pass's motion in uv, then the resolved scene kept for the next frame
+constexpr DXGI_FORMAT kMotionFormat = DXGI_FORMAT_R16G16_FLOAT;
+constexpr DXGI_FORMAT kHistoryFormat = DXGI_FORMAT_R16G16B16A16_FLOAT;
+constexpr uint32_t kTaaPhases = 8;  // Halton 2 and 3 jitter positions before they repeat
 
 // perf diagnostic: where a frame's time goes, logged once a second with diag::Perf
 using PerfClock = std::chrono::steady_clock;
@@ -141,6 +147,7 @@ struct PsoKey {
     uint32_t rtfmt;
     uint32_t msaa;     // samples of a multisampled target, 0 without
     uint32_t ao_mark;  // the stencil holds ambient occlusion's mark, not the game's state
+    uint32_t motion;   // kMotionOpaque, kMotionBlended or kMotionHidden: a second target takes the draw's motion
 };
 
 // Blit's settings past the source and its rectangle
@@ -174,6 +181,7 @@ struct DrawShaders {
     uint64_t pkey = 0;
     uint64_t ph = 0;
     bool near_depth = false;  // the pixel shader writes the depth: NearDepthHlsl
+    bool motion = false;      // the camera's pass: motion variants, MotionVertexHlsl and MotionPixelHlsl
     ID3DBlob* vs_code = nullptr;
     ID3DBlob* ps_code = nullptr;
 };
@@ -206,6 +214,7 @@ constexpr uint32_t kQuadVertices = 6;  // a quad drawn as two triangles
 
 constexpr uint64_t kPixelKeySalt = 0x9E3779B97F4A7C15ull;
 constexpr uint64_t kNearDepthSalt = 0xC2B2AE3D27D4EB4Full;
+constexpr uint64_t kMotionSalt = 0x165667B19E3779F9ull;
 
 struct GuestRect {
     int32_t left;
@@ -284,6 +293,9 @@ void KeyBlend(const State& s, PsoKey& k);
 // ds_scale: host pixels per console pixel of the depth target
 void KeyDepthStencil(const State& s, const Assembled& a, float ds_scale, PsoKey& k);
 void KeyOcclusionMark(PsoKey& k);
+// a motion draw's PsoKey::motion: not written where it leaves no colour or skips the depth test, as passes over
+// the whole frame do
+uint32_t MotionWrite(const PsoKey& k);
 bool Translucent(const State& s, const PsoKey& k);
 void KeyRasterizer(const State& s, const Assembled& a, PsoKey& k);
 bool UnitTexcoords(const Assembled& a);

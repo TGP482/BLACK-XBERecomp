@@ -574,6 +574,11 @@ void KeyOcclusionMark(PsoKey& k) {
     k.spass = kStencilReplace;
 }
 
+uint32_t MotionWrite(const PsoKey& k) {
+    if (!k.wmask || !k.zen) return kMotionHidden;
+    return k.blend ? kMotionBlended : kMotionOpaque;
+}
+
 bool Translucent(const State& s, const PsoKey& k) {
     if (k.blend || SimpleState(s, kMAlphaTestEnable)) return true;
     for (int i = 0; i < 4; i++) {

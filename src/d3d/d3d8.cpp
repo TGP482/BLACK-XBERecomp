@@ -21,6 +21,7 @@
 #include "common/menu.h"
 #include "common/options.h"
 #include "core/diag.h"
+#include "d3d/motion.h"
 #include "d3d/occlusion.h"
 #include "gpu/backend.h"
 #include "gpu/texture.h"
@@ -324,6 +325,25 @@ void Occlusion(const float* m, bool gtao) {
                                                Channel(colour, 16), Channel(colour, 8), Channel(colour, 0), 0};
     const uint8_t* rects = reinterpret_cast<const uint8_t*>(p);
     g_backend->Clear(g_state, gpu::kOcclusionRects, rects, gpu::kClearOcclusion, 0, 0, 0);
+}
+
+void SceneBegin() {
+    std::lock_guard<std::recursive_mutex> lock(g_lock);
+    if (g_backend) g_backend->Clear(g_state, 0, nullptr, gpu::kClearSceneBegin, 0, 0, 0);
+}
+
+void SceneCamera(const float* view, const float* proj) {
+    std::lock_guard<std::recursive_mutex> lock(g_lock);
+    gpu::MotionCamera c;
+    std::copy_n(view, 16, c.view);
+    std::copy_n(proj, 16, c.proj);
+    const uint8_t* rects = reinterpret_cast<const uint8_t*>(&c);
+    if (g_backend) g_backend->Clear(g_state, gpu::kCameraRects, rects, gpu::kClearSceneCamera, 0, 0, 0);
+}
+
+void SceneEnd() {
+    std::lock_guard<std::recursive_mutex> lock(g_lock);
+    if (g_backend) g_backend->Clear(g_state, 0, nullptr, gpu::kClearSceneEnd, 0, 0, 0);
 }
 
 }  // namespace d3d

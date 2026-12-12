@@ -1821,6 +1821,8 @@ void D3D11Backend::ClearRects(Target& t, const ClearArgs& c, const std::vector<D
 
 void D3D11Backend::Clear(const State& s, uint32_t count, const uint8_t* rects, uint32_t flags, uint32_t color, float z,
                          uint32_t stencil) {
+    // motion vectors and TAA are drawn by Direct3D 12 alone so far
+    if (flags & kClearScene) return;
     if (flags & kClearOcclusion) {
         if (count != kOcclusionRects || !rects) return;
         float p[4 * kOcclusionRects];
