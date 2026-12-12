@@ -26,6 +26,7 @@ struct Options {
     uint32_t ambient_occlusion = 0;  // screen space, from the scene's depth: 0 off, 1 SSAO, 2 GTAO
     uint32_t msaa = 0;  // samples a pixel of the scene, 0 off
     bool taa = false;   // temporal anti aliasing of the camera's pass in place of MSAA
+    bool fsr = false;   // AMD FSR 3 upscaling of the camera's pass in place of MSAA, the render resolution its input
     uint32_t draw_distance = 1;  // times the game's LOD and draw distances
     float mouse_sensitivity = 1.0f;  // horizontal
     float mouse_vertical_sensitivity = 1.0f;
@@ -55,6 +56,8 @@ struct Options {
     std::map<std::string, std::string> keys;  // action id to key names, absent is the default
 };
 Options& Opt();
+// TAA or FSR: the camera's pass jittered, with motion vectors
+inline bool Temporal() { return Opt().taa || Opt().fsr; }
 // one of kLanguages for a language setting: "auto" is the Windows display language, English when the game lacks it
 std::string ResolveLanguage(const std::string& setting);
 // the language setting as this run started, resolved: the language the game boots in

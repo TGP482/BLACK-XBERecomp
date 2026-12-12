@@ -88,13 +88,13 @@ float Gap(const uint8_t* a, const uint8_t* b, uint32_t size, float limit) {
 
 }  // namespace
 
-bool ScenePass::Begin(uint32_t rt_data, uint64_t presents) {
+bool ScenePass::Begin(uint32_t rt_data, uint64_t presents, uint32_t phases) {
     bool keep = begun + 1 == presents && flushed != begun;
     open = true;
     rt = rt_data;
     has_camera = false;
     begun = presents;
-    uint32_t i = jitters++ % kTaaPhases + 1;
+    uint32_t i = jitters++ % phases + 1;
     jitter[0] = Halton(i, 2) - 0.5f;
     jitter[1] = Halton(i, 3) - 0.5f;
     return keep;

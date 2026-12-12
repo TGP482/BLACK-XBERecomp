@@ -28,6 +28,7 @@
 #include "core/diag.h"
 #include "core/log.h"
 #include "d3d/backend_common.h"
+#include "d3d/cas_shader.h"
 #include "d3d/smaa_shader.h"
 #include "d3d/smaa_textures.h"
 #include "gpu/spirv.h"
@@ -2106,7 +2107,7 @@ bool VulkanBackend::OcclusionPass(const AoPass& a, float c[kAoConstants], const 
 // the camera's pass begins: its draws write their motion beside their colour, offset by the next jitter
 void VulkanBackend::SceneBegin(const State& s) {
     pass_.open = false;
-    Target* rt = game::Opt().taa ? EnsureTarget(s.rt, false) : nullptr;
+    Target* rt = game::Temporal() ? EnsureTarget(s.rt, false) : nullptr;
     if (!rt || rt->samples != 1 || !EnsureSceneTargets(rt->w, rt->h)) return;
     bool keep = pass_.Begin(s.rt.data, presents_);
     motion_history_.Begin(keep);
@@ -2195,10 +2196,12 @@ void VulkanBackend::ResolveTaa(const State& s, Target& rt, Target& ds) {
     SetBlitTarget(out);
     const VkImageView views[kStages] = {rt.img.view, in.view, motion_.view, ds.img.view};
     DrawFullScreen(p, &c, sizeof(c), views);
-    Transition(out, kReadOnly);
-    SetBlitTarget(rt.img);
-    const float whole[4] = {0, 0, 1, 1};
-    Blit(out.view, whole, {.alpha = true, .rtv = rt.fmt});
+    // through AMD CAS, alpha from the history
+    static const std::string hlsl = std::string(kCasDefines) + kFfxA + kCasLoad + kFfxCas + kCasPass;
+    float cas[8];
+    CasConstants(0, 0, cas);
+    Image* const sharpen[3] = {&out, &out, nullptr};
+    DrawPostPass(hlsl.c_str(), "vs", "cas", rt.img, sharpen, cas);
     MarkDrawn(rt);
     taa_now_ ^= 1;
     taa_last_ = presents_ + 1;

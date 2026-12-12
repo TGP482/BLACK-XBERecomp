@@ -61,9 +61,9 @@ struct ScenePass {
     uint64_t flushed = UINT64_MAX;  // presents at the last flush that reused that frame's constant uploads
     uint32_t jitters = 0;
     float jitter[2] = {};  // host pixels the pass's draws are offset by
-    // opens the pass with the next jitter; true when last frame's draws can be matched: the pass before was the
-    // frame before, which never flushed
-    bool Begin(uint32_t rt_data, uint64_t presents);
+    // opens the pass with the next of phases jitters; true when last frame's draws can be matched: the pass before
+    // was the frame before, which never flushed
+    bool Begin(uint32_t rt_data, uint64_t presents, uint32_t phases = kTaaPhases);
     void Camera(uint32_t count, const uint8_t* rects);
     void End();
 };

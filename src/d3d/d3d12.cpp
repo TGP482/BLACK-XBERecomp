@@ -36,6 +36,8 @@
 #include "core/diag.h"
 #include "core/log.h"
 #include "d3d/backend_common.h"
+#include "d3d/cas_shader.h"
+#include "d3d/fsr.h"
 #include "d3d/occlusion.h"
 #include "d3d/smaa_shader.h"
 #include "d3d/smaa_textures.h"
@@ -59,7 +61,8 @@ constexpr uint32_t kSrvCount = 3 * 32768;
 constexpr uint32_t kSamplerCount = 2048;
 constexpr uint32_t kRtvCount = 1024;
 constexpr uint32_t kDsvCount = 256;
-constexpr int kSceneTargets = 3;  // TAA's motion target and its two histories
+constexpr int kSceneTargets = 4;  // the motion target, TAA's two histories, the motion FSR reads
+constexpr uint64_t kSceneTarget = 1ull << 62;  // targets_ key bit of FSR's own scene targets
 
 // dst = dst * src.a + src; the alpha the game's blends read stays
 void OcclusionBlend(D3D12_RENDER_TARGET_BLEND_DESC& b) {
@@ -265,7 +268,7 @@ private:
     // EnsureTarget's steps, in call order
     TargetSlot FindTargetSlot(const Surface& s, bool depth, uint64_t alt);
     void ReleaseTarget(std::unordered_map<uint64_t, Target>::iterator it);
-    bool CreateTargetResource(Target& t, const Surface& s);
+    bool CreateTargetResource(Target& t, const Surface& s, float sc);
     bool CreateTargetView(Target& t);
     // UploadTarget, then its step
     void UploadTarget(Target& t, const Surface& s);
@@ -333,6 +336,20 @@ private:
     bool WantsMotion(const State& s, const Assembled& a) const;
     void UploadMotionConstants(const State& s, const DrawShaders& sh, const DrawConstants& c, uint64_t signature);
     void ResolveTaa(const State& s, Target& rt, Target& ds);
+    // FSR, in call order
+    bool Fsr() const { return game::Opt().fsr && fsr::Upscaling(); }
+    uint64_t SceneAlt(uint32_t va) const {
+        return fsr_pass_ && (va == scene_rt_va_ || va == scene_ds_va_) ? kSceneTarget : 0;
+    }
+    void BeginFsrPass(const State& s);
+    void EndFsrPass(const State& s, Target* rt, Target* ds);
+    bool Upscale(const State& s, Target& rt, Target& ds, Target& out);
+    bool EnsureUpscaled(uint32_t w, uint32_t h);
+    bool Sharpen(ID3D12Resource* src, D3D12_RESOURCE_STATES& state, ID3D12Resource* alpha_src, DXGI_FORMAT alpha_fmt,
+                 const float shift[2], Target& out);
+    void CarryDepth(Target& from, Target& to);
+    float BaseScale() const;
+    float SceneScale() const;
     D3D12_CPU_DESCRIPTOR_HANDLE SceneView(int i) {
         return Cpu(rtv_heap_.Get(), kRtvCount + kFrames + kAoTargets + kOutTargets + kSmaaTargets + i, rtv_inc_);
     }
@@ -535,6 +552,16 @@ private:
     uint64_t taa_last_ = 0;  // presents_ plus one when it last resolved, 0 before it ever did
     bool want_motion_ = false;   // the draw is in the camera's pass
     bool bound_motion_ = false;  // the motion target is bound beside bound_rt_
+    // FSR's pass: its colour and depth surfaces drawn into their own targets at scene_scale_, upscaled at its end
+    bool fsr_pass_ = false;
+    uint32_t scene_rt_va_ = 0;
+    uint32_t scene_ds_va_ = 0;
+    float scene_scale_ = 1.0f;
+    ComPtr<ID3D12Resource> upscaled_;
+    D3D12_RESOURCE_STATES upscaled_state_ = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+    uint32_t upscaled_w_ = 0;
+    uint32_t upscaled_h_ = 0;
+    uint64_t fsr_last_ = 0;  // presents_ plus one when FSR last upscaled
     D3D12_GPU_VIRTUAL_ADDRESS vsc_gpu_ = 0;  // the draw's vertex constants as uploaded, still there next frame
     MotionStats motion_stats_;
     // surfaces locked without a wait: copies in flight, the newest finished one goes to guest memory
@@ -608,6 +635,7 @@ D3D12Backend::~D3D12Backend() {
         std::lock_guard lock(app::UiLock());
         ImGui_ImplDX12_Shutdown();
     }
+    fsr::Shutdown();
     if (event_) CloseHandle(event_);
 }
 
@@ -638,6 +666,8 @@ bool D3D12Backend::CreateDevice() {
     BOOL tear = FALSE;
     if (SUCCEEDED(factory_.As(&f5))) f5->CheckFeatureSupport(DXGI_FEATURE_PRESENT_ALLOW_TEARING, &tear, sizeof(tear));
     tearing_ = tear;
+    fsr::Load();
+    fsr::SetDevice(dev_.Get());
     return true;
 }
 
@@ -749,7 +779,8 @@ void D3D12Backend::CreateGammaLut() {
 }
 
 void D3D12Backend::LoadSettings() {
-    scale_ = app::RenderScale(guest_h_);
+    scale_ = BaseScale();
+    scene_scale_ = SceneScale();
     texturedumper::Update();
     msaa_set_ = game::Opt().msaa;
     msaa_ = Samples(msaa_set_);
@@ -862,8 +893,7 @@ void D3D12Backend::ReleaseTarget(std::unordered_map<uint64_t, Target>::iterator 
 }
 
 // the host texture of a new target, at render scale or the extension's; the scene and its depth multisampled
-bool D3D12Backend::CreateTargetResource(Target& t, const Surface& s) {
-    float sc = scale_;
+bool D3D12Backend::CreateTargetResource(Target& t, const Surface& s, float sc) {
     if (ext_) ext_->MakeTarget(s, t.depth, t.gw, t.gh, sc, t.fmt);
     t.w = std::max(1u, uint32_t(std::lround(t.gw * sc)));
     t.h = std::max(1u, uint32_t(std::lround(t.gh * sc)));
@@ -930,6 +960,7 @@ Target* D3D12Backend::FindTarget(const Surface& s, bool depth) {
     if (!s.header) return nullptr;
     uint64_t alt = 0;
     if (ext_ && !ext_->TargetKey(s, depth, alt)) return nullptr;
+    alt |= SceneAlt(mem::VirtualFromPhysical(s.data));
     TargetSlot slot = FindTargetSlot(s, depth, alt);
     if (!slot.sized) return nullptr;
     return &slot.it->second;
@@ -940,6 +971,7 @@ Target* D3D12Backend::EnsureTarget(const Surface& s, bool depth) {
     if (!s.header) return nullptr;
     uint64_t alt = 0;
     if (ext_ && !ext_->TargetKey(s, depth, alt)) return nullptr;
+    alt |= SceneAlt(mem::VirtualFromPhysical(s.data));
     TargetSlot slot = FindTargetSlot(s, depth, alt);
     if (slot.sized) return &slot.it->second;
     if (slot.it != targets_.end()) ReleaseTarget(slot.it);
@@ -947,7 +979,7 @@ Target* D3D12Backend::EnsureTarget(const Surface& s, bool depth) {
     t.depth = depth;
     t.gw = slot.gw;
     t.gh = slot.gh;
-    if (!CreateTargetResource(t, s)) return nullptr;
+    if (!CreateTargetResource(t, s, alt & kSceneTarget ? scene_scale_ : scale_)) return nullptr;
     g_perf.targets++;
     // an empty pool drops the new resource with t
     if (!CreateTargetView(t)) return nullptr;
@@ -1197,10 +1229,19 @@ bool D3D12Backend::OcclusionPass(const AoPass& a, float c[kAoConstants], const D
 // the camera's pass begins: its draws write their motion beside their colour, offset by the next jitter
 void D3D12Backend::SceneBegin(const State& s) {
     pass_.open = false;
-    Target* rt = game::Opt().taa ? EnsureTarget(s.rt, false) : nullptr;
-    if (!rt || Ms(*rt) != 1 || !EnsureSceneTargets(rt->w, rt->h)) return;
+    fsr_pass_ = false;
+    if (!game::Temporal()) return;
+    if (Fsr()) BeginFsrPass(s);
+    Target* rt = EnsureTarget(s.rt, false);
+    if (!rt || Ms(*rt) != 1 || !EnsureSceneTargets(rt->w, rt->h)) {
+        fsr_pass_ = false;
+        return;
+    }
+    // FSR's eight phases for each output pixel a scene pixel covers
+    float ratio = fsr_pass_ ? scale_ / scene_scale_ : 1.0f;
+    uint32_t phases = uint32_t(std::ceil(kTaaPhases * ratio * ratio));
     // a match's constants are read where last frame uploaded them
-    bool keep = pass_.Begin(s.rt.data, presents_);
+    bool keep = pass_.Begin(s.rt.data, presents_, phases);
     motion_history_.Begin(keep);
     motion_stats_.kept += keep ? 1 : 0;
     Transition(scene_[0].Get(), scene_state_[0], D3D12_RESOURCE_STATE_RENDER_TARGET);
@@ -1214,7 +1255,8 @@ void D3D12Backend::SceneEnd(const State& s) {
     Target* rt = FindTarget(s.rt, false);
     Target* ds = FindTarget(s.zs, true);
     bool same = rt && ds && s.rt.data == pass_.rt && ds->w == rt->w && ds->h == rt->h;
-    if (same && MotionFits(*rt) && Ms(*ds) == 1) ResolveTaa(s, *rt, *ds);
+    if (fsr_pass_) EndFsrPass(s, rt, ds);
+    else if (same && MotionFits(*rt) && Ms(*ds) == 1) ResolveTaa(s, *rt, *ds);
     pass_.End();
 }
 
@@ -1224,7 +1266,8 @@ bool D3D12Backend::EnsureSceneTargets(uint32_t w, uint32_t h) {
     scene_w_ = 0;
     scene_h_ = 0;
     for (int i = 0; i < kSceneTargets; i++) {
-        D3D12_RESOURCE_DESC td = Texture2DDesc(i ? kHistoryFormat : kMotionFormat, w, h);
+        bool history = i == 1 || i == 2;
+        D3D12_RESOURCE_DESC td = Texture2DDesc(history ? kHistoryFormat : kMotionFormat, w, h);
         td.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
         if (scene_[i]) Release(std::move(scene_[i]));
         scene_state_[i] = D3D12_RESOURCE_STATE_RENDER_TARGET;
@@ -1294,15 +1337,147 @@ void D3D12Backend::ResolveTaa(const State& s, Target& rt, Target& ds) {
     bool ok = FullPass(kTaaHlsl, "taa", kHistoryFormat, SceneView(write), rt.w, rt.h, src, fmt, &c, sizeof(c));
     Transition(ds.res.Get(), ds.state, D3D12_RESOURCE_STATE_DEPTH_WRITE);
     if (!ok) return;
-    Transition(scene_[write].Get(), scene_state_[write], kRead);
-    Transition(rt.res.Get(), rt.state, D3D12_RESOURCE_STATE_RENDER_TARGET);
-    SetBlitTarget(View(rt), rt.w, rt.h);
-    const float whole[4] = {0, 0, 1, 1};
-    Blit(scene_[write].Get(), kHistoryFormat, whole, BlitOptions{.alpha = true, .rtv = rt.fmt});
+    const float shift[2] = {0, 0};
+    Sharpen(scene_[write].Get(), scene_state_[write], scene_[write].Get(), kHistoryFormat, shift, rt);
     rt.drawn = true;
     taa_now_ ^= 1;
     taa_last_ = presents_ + 1;
     motion_stats_.Resolved();
+}
+
+// FSR: the pass draws its colour and depth surfaces into targets of their own at the scene's scale, starting from what
+// the title's hold
+void D3D12Backend::BeginFsrPass(const State& s) {
+    Target* full_rt = EnsureTarget(s.rt, false);
+    Target* full_ds = EnsureTarget(s.zs, true);
+    if (!full_rt || !full_ds || Ms(*full_rt) != 1 || Ms(*full_ds) != 1) return;
+    scene_rt_va_ = full_rt->data;
+    scene_ds_va_ = full_ds->data;
+    fsr_pass_ = true;
+    Target* rt = EnsureTarget(s.rt, false);
+    Target* ds = EnsureTarget(s.zs, true);
+    if (!rt || !ds) {
+        fsr_pass_ = false;
+        return;
+    }
+    Transition(full_rt->res.Get(), full_rt->state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    Transition(rt->res.Get(), rt->state, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    SetBlitTarget(View(*rt), rt->w, rt->h);
+    const float whole[4] = {0, 0, 1, 1};
+    Blit(full_rt->res.Get(), full_rt->fmt, whole, BlitOptions{.alpha = true, .rtv = rt->fmt});
+    D3D12_CPU_DESCRIPTOR_HANDLE dh = Cpu(dsv_heap_.Get(), ds->view, dsv_inc_);
+    Transition(ds->res.Get(), ds->state, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+    cl_->ClearDepthStencilView(dh, D3D12_CLEAR_FLAG_STENCIL, 1, 0, 0, nullptr);
+    CarryDepth(*full_ds, *ds);
+}
+
+// FSR's pass ends: its colour upscaled and sharpened into the title's target, or stretched there when FSR can't run,
+// and its depth carried over to the title's
+void D3D12Backend::EndFsrPass(const State& s, Target* rt, Target* ds) {
+    fsr_pass_ = false;
+    Target* out = FindTarget(s.rt, false);
+    Target* out_ds = FindTarget(s.zs, true);
+    if (!rt || !out) return;
+    bool same = ds && ds->w == rt->w && ds->h == rt->h && MotionFits(*rt) && Ms(*ds) == 1;
+    if (!same || !Upscale(s, *rt, *ds, *out)) {
+        Transition(rt->res.Get(), rt->state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        Transition(out->res.Get(), out->state, D3D12_RESOURCE_STATE_RENDER_TARGET);
+        SetBlitTarget(View(*out), out->w, out->h);
+        const float whole[4] = {0, 0, 1, 1};
+        Blit(rt->res.Get(), rt->fmt, whole, BlitOptions{.alpha = true, .rtv = out->fmt});
+    }
+    out->drawn = true;
+    if (ds && out_ds) CarryDepth(*ds, *out_ds);
+}
+
+// the scene's motion completed where no draw wrote it, then FSR into upscaled_ and CAS into out
+bool D3D12Backend::Upscale(const State& s, Target& rt, Target& ds, Target& out) {
+    if (!pass_.has_camera || !EnsureUpscaled(out.w, out.h)) return false;
+    TaaConstants c{};
+    FillTaaConstants(pass_.camera, pass_.has_last ? pass_.last : pass_.camera, s.viewport, c);
+    constexpr D3D12_RESOURCE_STATES kRead = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+    Transition(scene_[0].Get(), scene_state_[0], kRead);
+    Transition(ds.res.Get(), ds.state, kRead);
+    Transition(scene_[3].Get(), scene_state_[3], D3D12_RESOURCE_STATE_RENDER_TARGET);
+    ID3D12Resource* const src[4] = {nullptr, nullptr, scene_[0].Get(), ds.res.Get()};
+    const DXGI_FORMAT fmt[4] = {kBgra, kHistoryFormat, kMotionFormat, DXGI_FORMAT_R24_UNORM_X8_TYPELESS};
+    bool ok = FullPass(kTaaHlsl, "complete", kMotionFormat, SceneView(3), rt.w, rt.h, src, fmt, &c, sizeof(c));
+    constexpr D3D12_RESOURCE_STATES kInput = D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE;
+    Transition(rt.res.Get(), rt.state, kInput);
+    Transition(ds.res.Get(), ds.state, kInput);
+    Transition(scene_[3].Get(), scene_state_[3], kInput);
+    Transition(upscaled_.Get(), upscaled_state_, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    fsr::Frame f;
+    f.color = {rt.res.Get(), uint32_t(rt.fmt), rt.w, rt.h};
+    f.depth = {ds.res.Get(), uint32_t(DXGI_FORMAT_R24_UNORM_X8_TYPELESS), ds.w, ds.h};
+    f.motion = {scene_[3].Get(), 0, rt.w, rt.h};
+    f.output = {upscaled_.Get(), 0, out.w, out.h};
+    f.camera = pass_.camera;
+    f.jitter[0] = pass_.jitter[0];
+    f.jitter[1] = pass_.jitter[1];
+    f.reset = fsr_last_ != presents_;
+    ok = ok && fsr::Upscale(cl_.Get(), f);
+    Begin();  // FSR's passes left their heaps and root signature bound
+    Transition(ds.res.Get(), ds.state, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+    if (!ok) return false;
+    fsr_last_ = presents_ + 1;
+    const float shift[2] = {pass_.jitter[0] / float(rt.w), pass_.jitter[1] / float(rt.h)};
+    return Sharpen(upscaled_.Get(), upscaled_state_, rt.res.Get(), rt.fmt, shift, out);
+}
+
+bool D3D12Backend::EnsureUpscaled(uint32_t w, uint32_t h) {
+    if (upscaled_ && upscaled_w_ == w && upscaled_h_ == h) return true;
+    if (upscaled_) Release(std::move(upscaled_));
+    D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_DEFAULT};
+    D3D12_RESOURCE_DESC td = Texture2DDesc(kHistoryFormat, w, h);
+    td.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+    upscaled_state_ = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+    HRESULT hr = dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &td, upscaled_state_, nullptr,
+                                               IID_PPV_ARGS(&upscaled_));
+    if (FAILED(hr)) {
+        LOGE("d3d12: no %ux%u FSR output", w, h);
+        return false;
+    }
+    upscaled_w_ = w;
+    upscaled_h_ = h;
+    return true;
+}
+
+// TAA's or FSR's frame into out through AMD CAS, alpha from alpha_src shift uv over
+bool D3D12Backend::Sharpen(ID3D12Resource* src, D3D12_RESOURCE_STATES& state, ID3D12Resource* alpha_src,
+                           DXGI_FORMAT alpha_fmt, const float shift[2], Target& out) {
+    static const std::string hlsl = std::string(kCasDefines) + kFfxA + kCasLoad + kFfxCas + kCasPass;
+    float p[8];
+    CasConstants(shift[0], shift[1], p);
+    Transition(src, state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    Transition(out.res.Get(), out.state, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    ID3D12Resource* const views[4] = {src, alpha_src, nullptr, nullptr};
+    const DXGI_FORMAT fmt[4] = {kHistoryFormat, alpha_fmt, kBgra, kBgra};
+    return FullPass(hlsl.c_str(), "cas", out.fmt, View(out), out.w, out.h, views, fmt, p, sizeof(p));
+}
+
+// a depth target's depth drawn into another's, any size
+void D3D12Backend::CarryDepth(Target& from, Target& to) {
+    Transition(from.res.Get(), from.state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    Transition(to.res.Get(), to.state, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+    DepthPass(from.res.Get(), 1, Cpu(dsv_heap_.Get(), to.view, dsv_inc_), to.w, to.h, Ms(to));
+    Transition(from.res.Get(), from.state, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+    to.drawn = true;
+}
+
+// every target but FSR's scene at the output's size: with FSR the render resolution sizes the scene alone
+float D3D12Backend::BaseScale() const {
+    float scale = app::RenderScale(guest_h_);
+    if (!Fsr()) return scale;
+    return scale * 100.0f / float(std::max(app::Get().render_percent, 1u));
+}
+
+float D3D12Backend::SceneScale() const {
+    if (!Fsr()) return BaseScale();
+    uint32_t percent = std::clamp(app::Get().render_percent, fsr::kMinPercent, fsr::kMaxPercent);
+    // whole scene pixels in height, so a mode's own size lands exactly (a third of 2160 is 720)
+    float out_h = BaseScale() * float(guest_h_);
+    return std::round(out_h * fsr::SceneFraction(percent)) / float(guest_h_);
 }
 
 bool D3D12Backend::FullPass(const char* hlsl, const char* entry, DXGI_FORMAT rtv, D3D12_CPU_DESCRIPTOR_HANDLE rh,
@@ -1957,6 +2132,7 @@ ID3D12Resource* D3D12Backend::BindTexture(const State& s, int stage, DrawTexture
     uint64_t alt = 0;
     bool box = true;
     if (ext_) ext_->Sample(d.data, fi.depth, stage, alt, stages.k[stage], box);
+    alt |= SceneAlt(d.data);
     auto tit = targets_.find(TargetMapKey(d.data, fi.depth) | alt);
     if (tit != targets_.end() && !d.cube && d.depth == 1 && !fi.compressed) {
         return BindTargetTexture(s, stage, d, tit->second, box, stages);
@@ -2830,6 +3006,7 @@ void D3D12Backend::CountFps() {
 void D3D12Backend::Present(const Surface& front) {
     PerfScope perf_present{g_perf.present};
     pass_.open = false;
+    fsr_pass_ = false;
     if (cap_.file) {
         FinishCapture(front);
     } else if (g_capture.exchange(false) && CaptureOn()) {
@@ -2864,14 +3041,17 @@ void D3D12Backend::Present(const Surface& front) {
 
 void D3D12Backend::ApplySettings() {
     if (texturedumper::Update()) ReleasePackTextures();
-    float want = app::RenderScale(guest_h_);
+    float want = BaseScale();
+    float scene = SceneScale();
     bool remake = ext_ && ext_->Settings();
     uint32_t msaa = game::Opt().msaa;
-    if (std::fabs(want - scale_) > 1e-4f || remake || msaa != msaa_set_) {
+    bool rescaled = std::fabs(want - scale_) > 1e-4f || std::fabs(scene - scene_scale_) > 1e-4f;
+    if (rescaled || remake || msaa != msaa_set_) {
         Flush();
         for (auto& [key, tg] : targets_) (tg.depth ? free_dsv_ : free_rtv_).push_back(tg.view);
         targets_.clear();
         scale_ = want;
+        scene_scale_ = scene;
         if (msaa != msaa_set_) {
             msaa_set_ = msaa;
             msaa_ = Samples(msaa_set_);

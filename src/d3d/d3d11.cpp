@@ -33,6 +33,7 @@
 #include "core/diag.h"
 #include "core/log.h"
 #include "d3d/backend_common.h"
+#include "d3d/cas_shader.h"
 #include "d3d/smaa_shader.h"
 #include "d3d/smaa_textures.h"
 #include "gpu/texturedumper.h"
@@ -1141,7 +1142,7 @@ bool D3D11Backend::OcclusionPass(const AoPass& a, float c[kAoConstants], const D
 // the camera's pass begins: its draws write their motion beside their colour, offset by the next jitter
 void D3D11Backend::SceneBegin(const State& s) {
     pass_.open = false;
-    Target* rt = game::Opt().taa ? EnsureTarget(s.rt, false) : nullptr;
+    Target* rt = game::Temporal() ? EnsureTarget(s.rt, false) : nullptr;
     if (!rt || rt->samples != 1 || !EnsureSceneTargets(rt->w, rt->h)) return;
     bool keep = pass_.Begin(s.rt.data, presents_);
     motion_history_.Begin(keep);
@@ -1225,9 +1226,12 @@ void D3D11Backend::ResolveTaa(const State& s, Target& rt, Target& ds) {
     ctx_->Draw(3, 0);
     ID3D11ShaderResourceView* none[4] = {};
     ctx_->PSSetShaderResources(0, 4, none);
-    SetBlitTarget(rt.rtv.Get(), rt.w, rt.h);
-    const float whole[4] = {0, 0, 1, 1};
-    Blit(out.srv.Get(), whole, {.alpha = true});
+    // through AMD CAS, alpha from the history
+    static const std::string hlsl = std::string(kCasDefines) + kFfxA + kCasLoad + kFfxCas + kCasPass;
+    float p[8];
+    CasConstants(0, 0, p);
+    ID3D11ShaderResourceView* const sharpen[3] = {out.srv.Get(), out.srv.Get(), nullptr};
+    DrawPostPass(hlsl.c_str(), "vs", "cas", rt.rtv.Get(), rt.w, rt.h, sharpen, p, -1);
     MarkDrawn(rt);
     taa_now_ ^= 1;
     taa_last_ = presents_ + 1;
