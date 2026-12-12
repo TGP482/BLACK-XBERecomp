@@ -1188,7 +1188,7 @@ void D3D11Backend::UploadMotionConstants(const State& s, const DrawShaders& sh, 
     const void* now = sh.prog ? static_cast<const void*>(s.vsc.data()) : c.wvp;
     uint32_t size = sh.prog ? sizeof(s.vsc) : sizeof(c.wvp);
     const auto* bytes = static_cast<const uint8_t*>(now);
-    const MotionHistory::Draw* last = motion_history_.Match(signature, bytes, size, 0);
+    const MotionHistory::Draw* last = motion_history_.Match(signature, bytes, size, {});
     MotionConstants m{};
     if (last && sh.prog) WriteConstants(last_cb_.Get(), motion_history_.Bytes(*last), size);
     if (last && !sh.prog) std::memcpy(m.wvp, motion_history_.Bytes(*last), size);

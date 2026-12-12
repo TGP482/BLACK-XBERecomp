@@ -242,14 +242,14 @@ void MotionHistory::Begin(bool keep) {
 }
 
 const MotionHistory::Draw* MotionHistory::Match(uint64_t signature, const uint8_t* now, uint32_t size,
-                                                uint64_t gpu) {
+                                                Upload upload) {
     Frame& f = frames_[now_];
     uint32_t index = uint32_t(f.draws.size());
     auto [mine, fresh] = f.chains.try_emplace(signature, Chain{index, index, 0});
     if (!fresh) f.draws[mine->second.last].next = index;
     mine->second.last = index;
     uint32_t nth = mine->second.count++;
-    f.draws.push_back({uint32_t(f.bytes.size()), size, gpu});
+    f.draws.push_back({uint32_t(f.bytes.size()), size, upload});
     f.bytes.insert(f.bytes.end(), now, now + size);
 
     Frame& last = frames_[now_ ^ 1];

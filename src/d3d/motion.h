@@ -97,17 +97,22 @@ std::string MotionPixelHlsl(std::string s);
 // last frame's draws of the camera's pass by signature, with their vertex constants and where the GPU has them
 class MotionHistory {
 public:
+    // where the GPU has a draw's constants: an address, or a buffer and its offset
+    struct Upload {
+        uint64_t gpu = 0;
+        uint64_t offset = 0;
+    };
     struct Draw {
         uint32_t at = 0;  // its constants in the frame's bytes
         uint32_t size = 0;
-        uint64_t gpu = 0;
+        Upload upload;
         uint32_t next = UINT32_MAX;  // the next draw of its signature
         bool taken = false;
     };
     // a new frame's pass; keep false when the last pass was not the frame before
     void Begin(bool keep);
     // records a draw; last frame's of the same signature with the nearest constants, null for none
-    const Draw* Match(uint64_t signature, const uint8_t* now, uint32_t size, uint64_t gpu);
+    const Draw* Match(uint64_t signature, const uint8_t* now, uint32_t size, Upload upload);
     const uint8_t* Bytes(const Draw& d) const { return frames_[now_ ^ 1].bytes.data() + d.at; }
 
 private:

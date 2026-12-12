@@ -1258,7 +1258,7 @@ void D3D12Backend::UploadMotionConstants(const State& s, const DrawShaders& sh, 
     const void* now = sh.prog ? static_cast<const void*>(s.vsc.data()) : c.wvp;
     uint32_t size = sh.prog ? sizeof(s.vsc) : sizeof(c.wvp);
     const auto* bytes = static_cast<const uint8_t*>(now);
-    const MotionHistory::Draw* last = motion_history_.Match(signature, bytes, size, vsc_gpu_);
+    const MotionHistory::Draw* last = motion_history_.Match(signature, bytes, size, {vsc_gpu_});
     Alloc mc = Upload(sizeof(MotionConstants), 256);
     auto* m = reinterpret_cast<MotionConstants*>(mc.cpu);
     if (last && !sh.prog) std::memcpy(m->wvp, motion_history_.Bytes(*last), size);
@@ -1266,7 +1266,7 @@ void D3D12Backend::UploadMotionConstants(const State& s, const DrawShaders& sh, 
     float jitter_y = -2 * pass_.jitter[1] / float(bound_rt_->h);
     const float opt[4] = {last ? 1.0f : 0.0f, jitter_x, jitter_y, 0};
     std::memcpy(m->opt, opt, sizeof(opt));
-    cl_->SetGraphicsRootConstantBufferView(4, last && sh.prog ? last->gpu : vsc_gpu_);
+    cl_->SetGraphicsRootConstantBufferView(4, last && sh.prog ? last->upload.gpu : vsc_gpu_);
     cl_->SetGraphicsRootConstantBufferView(5, mc.gpu);
     motion_stats_.ms += PerfMs(t);
     motion_stats_.draws++;
