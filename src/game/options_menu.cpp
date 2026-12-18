@@ -97,12 +97,16 @@ struct Host {
     float prompt_x[kPrompts];
     float prompt_y;
     bool flashes;  // TextAnim flashes a box on each stock row
+    // the name column's x on the stage once the page has slid in, for the fit: logged from each page's clips
+    float rest_x;
 };
 constexpr Host kHosts[] = {
     {"OptionsMenuXbox", "TextAnim", "_level4.Main.TextAnim.ControllerSetup_Text", "Playerprofile_Text", 25.0f,
      "controllerButton", "Playerprofile", 25.0f, 0.0f, 185.0f, 0.9f, 1.1f, nullptr,
      {"ControllerSetup_Text", "SoundSetup_Text", "PictureSetup_Text", "Playerprofile_Text"},
-     {1.0f, 245.0f, 445.0f, -5.0f}, {}, {}, 0.0f, true},
+     {1.0f, 245.0f, 445.0f, -5.0f}, {}, {}, 0.0f, true,
+     // logged on the front end once the page had slid in
+     301.15f},
     {"PauseMenuOptionXbox", nullptr, "_level4.Main.ToggleCrouch", "ToggleCrouch", 222.0f,
      "toggleCrouchButton", "musicVolumeButton", 27.0f, 0.0f, 245.0f, 1.0f, 1.0f, "$FE_SELECT",
      {"ToggleCrouch", "ToggleCrouchOn_Text", "ToggleCrouchOff_Text", "InvertLook", "InvertLookOn_Text",
@@ -110,7 +114,9 @@ constexpr Host kHosts[] = {
       "MusicVolume", "Music_Volume"},
      {1.4f, 343.55f, 443.55f, 168.35f},
      // stage y 458 under the third button's bar (to 441), the screen ends at 480
-     {"_level4.Main.ConfirmPrompt", "_level4.Main.BackPrompt"}, {-16.0f, 164.0f}, 306.0f, false},
+     {"_level4.Main.ConfirmPrompt", "_level4.Main.BackPrompt"}, {-16.0f, 164.0f}, 306.0f, false,
+     // logged in the pause menu once the page had slid in
+     216.0f},
 };
 
 // a text the page shows from here: its string id, the text, the data of the field showing it
@@ -136,6 +142,7 @@ struct Page {
     size_t slots = 0;
     size_t top = 0;
     float value_x = 0;  // the values' column, past the widest name
+    float fit = 1.0f;   // the rows' scale that keeps the widest value and the bar inside the screen, 1 when they fit
     std::vector<const Row*> rows;  // null restores the defaults
     int capture = 0;  // a key binding: 1 the keys come up, 2 the next key binds or Escape leaves, 3 they come up again
     size_t bind = 0;  // its row
@@ -194,7 +201,8 @@ void Hide(uint32_t clip) {
     if (flash::IsClip(clip)) W32(clip + flash::kClipFlags, R32(clip + flash::kClipFlags) & ~flash::kClipShown);
 }
 
-// ours keep their places from a stock clip, which the page slides and fades in: x, y, then its colours
+// ours keep their places from a stock clip, which the page slides and fades in: x, y, then its colours; the rows are
+// scaled about their own corners by the page's fit, the values' column moving in with them
 void Follow(const Page& p) {
     const Host& h = *p.host;
     auto follow = [&p](uint32_t clip, float x, float y) {
@@ -207,7 +215,12 @@ void Follow(const Page& p) {
     for (int i = 0; i < kPrompts; i++) follow(p.prompt[i], h.prompt_x[i], h.prompt_y);
     for (int i = 0; i < kSlots; i++) {
         follow(p.name[i], h.name_x, h.pitch * float(i));
-        follow(p.value[i], p.value_x, h.pitch * float(i));
+        follow(p.value[i], h.name_x + (p.value_x - h.name_x) * p.fit, h.pitch * float(i));
+        for (uint32_t clip : {p.name[i], p.value[i]}) {
+            if (!clip) continue;
+            G<float>(clip + flash::kClipScaleX) = h.scale * p.fit;
+            G<float>(clip + flash::kClipScaleY) = h.scale * p.fit;
+        }
     }
 }
 
@@ -286,6 +299,7 @@ void Fill(Page& p) {
 }
 
 float ValueColumn(X86Context& ctx, const Page& p);
+float Fit(X86Context& ctx, const Page& p);
 
 // the panel's rows in place of the stock buttons
 bool Rows(X86Context& ctx, uint32_t root, uint32_t holder, uint32_t menu) {
@@ -304,14 +318,11 @@ bool Rows(X86Context& ctx, uint32_t root, uint32_t holder, uint32_t menu) {
         name[3] = 'V';
         p.value[i] = Copy(ctx, holder, h.button, name, kDepth + kSlots + int(i));
         if (!p.name[i] || !p.value[i]) return false;
-        for (uint32_t clip : {p.name[i], p.value[i]}) {
-            G<float>(clip + flash::kClipScaleX) = h.scale;
-            G<float>(clip + flash::kClipScaleY) = h.scale;
-        }
         if (!Show(ctx, kName + int(i), p.name[i]) || !Show(ctx, kValue + int(i), p.value[i])) return false;
     }
     p.first = p.name[0];
     p.value_x = ValueColumn(ctx, p);
+    p.fit = Fit(ctx, p);
     Follow(p);
     CallGuest(ctx, flash::kRunActions, {R32(flash::kPlayer)});
     for (size_t i = 0; i < p.slots; i++) {
@@ -397,18 +408,35 @@ float ValueColumn(X86Context& ctx, const Page& p) {
     return std::max(h.value_x, name_end + kNameGap);
 }
 
+// the widest value over all of the page's rows, capture text left out so the bar keeps its width while a key is bound
+float WidestValue(uint32_t font, const Page& p) {
+    Page shown = p;
+    shown.capture = 0;
+    float widest = 0.0f;
+    for (size_t i = 0; i < p.rows.size(); i++) widest = std::max(widest, Measure(font, ValueText(shown, i)));
+    return widest;
+}
+
 // how far right of the focused name the widest value of the page ends, the label clip scaled as it lights
 float Reach(X86Context& ctx, const Page& p, uint32_t focus) {
     const Host& h = *p.host;
     uint32_t font = CallGuest(ctx, kFindFont, {R32(kGame), kFontName});
     uint32_t label = flash::FirstChild(focus);
     float scale = h.scale * (label ? G<float>(label + flash::kClipScaleX) : 1.0f);
-    // capture text left out so the bar keeps its width while a key is bound
-    Page shown = p;
-    shown.capture = 0;
-    float widest = 0.0f;
-    for (size_t i = 0; i < p.rows.size(); i++) widest = std::max(widest, Measure(font, ValueText(shown, i)));
-    return p.value_x - h.name_x + (kTextLeft + widest * kTextHeight) * scale + kTickGap;
+    return p.value_x - h.name_x + (kTextLeft + WidestValue(font, p) * kTextHeight) * scale + kTickGap;
+}
+
+// the rows' scale that ends the bar inside the screen: 1 while it already does, else it ends a name gap short of the
+// edge. Measured at the lit scale, over every row, with the key prompt counted, from the names' rest position, so
+// the focus, a scroll, a key binding or the page sliding in never change it
+float Fit(X86Context& ctx, const Page& p) {
+    const Host& h = *p.host;
+    uint32_t font = CallGuest(ctx, kFindFont, {R32(kGame), kFontName});
+    float widest = std::max(WidestValue(font, p), Measure(font, app::Ui("PRESS A KEY")));
+    float values = p.value_x - h.name_x + (kTextLeft + widest * kTextHeight) * h.scale * h.lit + kTickGap;
+    float reach = std::max(h.bar.tick, values);
+    float room = 640.0f + G<float>(kStageX) - h.rest_x;
+    return reach <= room ? 1.0f : (room - kNameGap) / reach;
 }
 
 // the bar on the focused row reaches right, past the values, its ends and line as stock
@@ -624,8 +652,11 @@ void Tick(X86Context& ctx, uint32_t ui) {
         UpdateRow(ctx, ui, slot, id, clear);
     }
     UpdateTexts(p);
+    // the values just written may be longer or shorter, or the screen another width
+    p.fit = Fit(ctx, p);
+    Follow(p);
     if (slot >= p.slots) return;
-    float right = std::max(p.host->bar.tick, Reach(ctx, p, focus));
+    float right = std::max(p.host->bar.tick, Reach(ctx, p, focus)) * p.fit;
     StretchBar(ctx, p, root, right);
     if (p.host->flashes) StretchFlashes(p, holder, right);
 }
