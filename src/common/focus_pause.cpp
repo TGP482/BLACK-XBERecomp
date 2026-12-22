@@ -8,7 +8,7 @@
 #include <windows.h>
 
 #include "app/app.h"
-#include "audio/output.h"
+#include "audio/audio.h"
 #include "common/options.h"
 #include "core/log.h"
 

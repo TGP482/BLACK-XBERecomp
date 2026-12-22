@@ -18,9 +18,9 @@ else()
     set(SDK ${xbe_sdk_SOURCE_DIR})
 endif()
 include(${SDK}/cmake/XbeRecomp.cmake)
-# src/sound, src/d3d, src/audio, src/app/game_code.cpp and src/common/game_files.cpp replace the SDK ones; src/d3d's
+# src/d3d, src/app/game_code.cpp and src/common/game_files.cpp replace the SDK ones; src/d3d's
 # renderers replace the SDK's with its renderer helpers, its Vulkan loader and shader compiler stay
-list(FILTER XBE_RUNTIME_SOURCES EXCLUDE REGEX "/(xdk/dsound|xdk/d3d8|gpu/(d3d11|d3d12|vulkan|backend_common|render_thread)|audio/xaudio2|app/game_code|app/game_files)\\.cpp$")
+list(FILTER XBE_RUNTIME_SOURCES EXCLUDE REGEX "/(xdk/d3d8|gpu/(d3d11|d3d12|vulkan|backend_common|render_thread)|app/game_code|app/game_files)\\.cpp$")
 
 # AMD FSR 3, built from the open source AMD FSR SDK in third_party/fidelityfx with the glue in src/d3d/fsr; its
 # shaders go to the FSR folder beside the exe, compiled when first used

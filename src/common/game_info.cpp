@@ -14,7 +14,7 @@
 #include <toml++/toml.hpp>
 
 #include "app/app.h"
-#include "audio/output.h"
+#include "audio/audio.h"
 #include "common/menu.h"
 #include "common/monitor.h"
 #include "common/mouse_keyboard.h"
