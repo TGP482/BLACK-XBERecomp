@@ -3,6 +3,8 @@
 #include <chrono>
 #include <cmath>
 #include <thread>
+#include <utility>
+#include <vector>
 
 #include "app/app.h"
 #include "common/mouse_keyboard.h"
@@ -10,6 +12,7 @@
 #include "core/input.h"
 #include "game/layout.h"
 #include "xdk/d3d8.h"
+#include "xdk/dsound.h"
 #include "xdk/hle.h"
 #include "xdk/layout.h"
 
@@ -523,14 +526,59 @@ X86_FUNC(sub_001690D0) {
 }
 bool ShardTick(X86Context&, uint8_t*) { return g_shard_tick; }
 
-// The sound manager counts its glass shard sound slots (0x2AB27C) and four timers down once a call, made for 30 calls
-// a second: they count once a game frame, or shard sounds pile up at high frame rates
-bool SoundCountdownTick(X86Context&, uint8_t*) {
-    static float ticks;
-    ticks += FrameShare();
-    if (ticks < 1) return false;
-    ticks -= 1;
-    return true;
+// A gun's sound state moves on once an update, right before it. Moved between two it can end up in one that has no
+// sample to play
+static std::vector<uint32_t> g_guns;
+X86_EXTERN_FUNC(__imp__sub_0013FC90);
+X86_FUNC(sub_0013FC90) {
+    if (std::ranges::find(g_guns, ctx.eax) == g_guns.end()) g_guns.push_back(ctx.eax);
+    Return(ctx, ctx.eax, 1);
+}
+static void StepGuns(X86Context& ctx, uint8_t* base, float dt) {
+    uint32_t ecx = ctx.ecx;
+    for (uint32_t gun : g_guns) {
+        ctx.eax = gun;
+        ctx.esp -= 8;  // the argument and a return address
+        G<float>(ctx.esp + 4) = dt;
+        __imp__sub_0013FC90(ctx, base);
+    }
+    ctx.ecx = ecx;
+    g_guns.clear();
+}
+
+// The level's sounds count in frames: the shots, impacts and fires let through in one, waits, the steps of a fade. They
+// run at the game's frame rate, its clocks show them the time since their last frame
+X86_EXTERN_FUNC(__imp__sub_00155960);
+X86_FUNC(sub_00155960) {
+    static float waited;
+    static float world_time;
+    static float game_time;
+    static uint32_t frames;
+    static uint32_t called;
+    float step = G<float>(kGameFrameTime);
+    float& world_dt = G<float>(R32(kWorld) + kTimerDt);
+    float& game_dt = G<float>(R32(kGame) + kGameClockStep);
+    uint32_t count = R32(kFrameCount);
+    if (count - called > 1) {  // a load: the game's fires wait after a gap in the count
+        frames++;
+        g_guns.clear();
+    }
+    called = count;
+    dsound::SetRoomPace(step);
+    waited += FrameTime();
+    world_time += world_dt;
+    game_time += game_dt;
+    if (waited < step * 0.95f) return Return(ctx, ctx.eax, 0);  // frame times waver a little
+    waited = std::max(waited - step, 0.0f);
+    StepGuns(ctx, base, step / std::max(R32(R32(kWorld) + kTimerDivisor), 1u));
+    float world_was = std::exchange(world_dt, world_time);
+    float game_was = std::exchange(game_dt, game_time);
+    W32(kFrameCount, ++frames);
+    __imp__sub_00155960(ctx, base);
+    W32(kFrameCount, count);
+    world_dt = world_was;
+    game_dt = game_was;
+    world_time = game_time = 0;
 }
 
 // xmm1 the gain of a shard's turn a frame
