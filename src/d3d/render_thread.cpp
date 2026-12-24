@@ -73,7 +73,7 @@ struct Batch {
 
 // the plain data in State, around its shader pointers and the resource headers (sent as copies); of the transforms only
 // view, projection, texture and world are drawn with, of the simple render states only those src/d3d/d3d12.cpp and
-// MakePixelKey read: alpha test to depth offset, the combiner constants and the final combiner constants
+// MakePixelKey read: alpha test to depth offset and the pixel shader's combiner registers around it
 struct Range {
     size_t off;
     size_t len;
@@ -86,9 +86,10 @@ size_t SimpleBytes(uint32_t first, uint32_t last) { return size_t(last - first) 
 std::vector<Range> StateRanges() {
     static const State s;
     return {
-        {At(s, &s.simple[kMAlphaTestEnable >> 2]), SimpleBytes(kMAlphaTestEnable, kMDepthOffset)},
-        {At(s, &s.simple[kMPsConstant0 >> 2]), SimpleBytes(kMPsConstant0, kMPsAlphaOutputs - 4)},
-        {At(s, &s.simple[kMPsFinalConstant0 >> 2]), SimpleBytes(kMPsFinalConstant0, kMPsFinalConstant1)},
+        {At(s, &s.simple[kMPsAlphaInputs >> 2]), SimpleBytes(kMPsAlphaInputs, kMDepthOffset)},
+        {At(s, &s.simple[kMPsConstant0 >> 2]), SimpleBytes(kMPsConstant0, kMPsRgbInputs + 7 * 4)},
+        {At(s, &s.simple[kMPsCompareMode >> 2]), SimpleBytes(kMPsCompareMode, kMPsCompareMode)},
+        {At(s, &s.simple[kMPsFinalConstant0 >> 2]), SimpleBytes(kMPsFinalConstant0, kMPsInputTexture)},
         {At(s, &s.rs), At(s, &s.textures) - At(s, &s.rs)},
         {At(s, &s.index_buffer), At(s, &s.vs) - At(s, &s.index_buffer)},
         {At(s, &s.vsc), At(s, &s.rt) - At(s, &s.vsc)},

@@ -1066,7 +1066,10 @@ HLE_STDCALL(D3DDevice_DeletePixelShader, 1) {
 HLE_STDCALL(D3DDevice_SetPixelShader, 1) {
     std::lock_guard<std::recursive_mutex> lock(g_lock);
     g_state.ps = nullptr;
-    if (!a[0]) return 0;
+    if (!a[0]) {
+        g_state.simple[gpu::kMPsCombinerCount >> 2] = 0;  // back to the fixed function stages
+        return 0;
+    }
     auto it = g_ps.find(a[0]);
     if (it != g_ps.end()) {
         g_state.ps = it->second;
