@@ -17,6 +17,10 @@ constexpr uint32_t kFrontEnd = 0x20220;
 constexpr uint32_t kFilmPlayer = 0x4C;      // in the front end
 constexpr uint32_t kCurrentFilm = 0x2042C;  // the front end's +0x20C
 
+// film player: +0 the movie
+constexpr uint32_t kFilmState = 0x1A8;
+constexpr uint32_t kFilmPlaying = 0x1C;  // the last state
+
 // film table
 constexpr uint32_t kFilmTable = 0x29D9C0;
 constexpr uint32_t kFilmEntry = 12;
@@ -34,6 +38,7 @@ constexpr uint32_t kTimerTime = 0x20;
 // world container: its tick reads as a timer
 constexpr uint32_t kWorld = 0x2D45D4;
 constexpr uint32_t kWorldPlayer = 0x30;
+inline uint32_t Player() { return kernel::R32(kWorld) + kWorldPlayer; }
 
 // display: +0 width
 constexpr uint32_t kDisplay = 0x2D67F4;
@@ -52,6 +57,7 @@ constexpr uint32_t kStageX = 0x295DA4;  // float: the 640 Flash stage sits this 
 
 // weapon and its data
 constexpr uint32_t kWeaponData = 0xEC;
+constexpr uint32_t kWeaponOwner = 0xF0;
 constexpr uint32_t kDataAimZoom = 0xB4;  // float: 1 for a weapon that does not aim
 
 // UI object, the front end the menu hooks get in ebp

@@ -292,14 +292,6 @@ at = 0x20F0DE
 call = "SkipVideo"
 
 [[hook]]
-at = 0x124351
-call = "MenuTick"
-
-[[hook]]
-at = 0x1BB2BA
-call = "ZoomStep"
-
-[[hook]]
 at = 0x1BB2D6
 call = "FieldOfView"
 
@@ -322,6 +314,100 @@ call = "GunEffectStart"
 [[hook]]
 at = 0x1E285F
 call = "TracerStart"
+
+[[hook]]
+at = 0x17B239
+call = "ReloadBlur"
+on_false = 0x17B3AA
+
+[[hook]]
+at = 0x1C5655
+call = "CharacterDetail"
+
+[[hook]]
+at = 0x1C8427
+call = "DistanceShorter"
+
+[[hook]]
+at = 0x1CA677
+call = "DistanceShorter"
+
+[[hook]]
+at = 0x1D0FB1
+call = "DistanceShorter"
+
+[[hook]]
+at = 0x1CA942
+call = "DistanceShorter"
+
+[[hook]]
+at = 0x16086D
+call = "DistanceShorter"
+
+[[hook]]
+at = 0x17DAD3
+call = "DistanceShorter"
+
+[[hook]]
+at = 0x1CA69C
+call = "LimitLonger"
+
+[[hook]]
+at = 0x1D0FD6
+call = "LimitLonger"
+
+[[hook]]
+at = 0x1CA77A
+call = "LimitLonger"
+
+[[hook]]
+at = 0x1CB465
+call = "LimitLonger"
+
+[[hook]]
+at = 0x1D12C1
+call = "LimitLonger"
+
+[[hook]]
+at = 0x16DF94
+call = "LimitLonger"
+
+[[hook]]
+at = 0x15ADA8
+call = "LimitLonger"
+
+[[hook]]
+at = 0x16A1D8
+call = "DistanceShorterSquared"
+
+[[hook]]
+at = 0x1CA65F
+call = "PropLimit"
+
+[[hook]]
+at = 0x16DF4D
+call = "ParticleView"
+
+[[hook]]
+at = 0x16DFFB
+call = "ParticleFade"
+
+[[hook]]
+at = 0x160919
+call = "GroundCoverFull"
+
+[[hook]]
+at = 0x1EE5EA
+call = "DrawListRoom"
+
+# src/game/fpsfixes.cpp
+[[hook]]
+at = 0x124351
+call = "MenuTick"
+
+[[hook]]
+at = 0x1BB2BA
+call = "ZoomStep"
 
 [[hook]]
 at = 0x1E5FB7
@@ -419,93 +505,32 @@ at = 0x1693FB
 call = "ShardStep"
 
 [[hook]]
-at = 0x17B239
-call = "ReloadBlur"
-on_false = 0x17B3AA
-
-[[hook]]
 at = 0x17B31C
 call = "ReloadBlurHold"
 
 [[hook]]
-at = 0x1C5655
-call = "CharacterDetail"
+at = 0x1CC672
+call = "MoveEase"
 
 [[hook]]
-at = 0x1C8427
-call = "DistanceShorter"
+at = 0x19110A
+call = "EnemyAimBlend"
 
 [[hook]]
-at = 0x1CA677
-call = "DistanceShorter"
+at = 0x1F0B2C
+call = "CharacterTopSpeed"
 
 [[hook]]
-at = 0x1D0FB1
-call = "DistanceShorter"
+at = 0x1F0CF7
+call = "CharacterTopSpeed"
 
 [[hook]]
-at = 0x1CA942
-call = "DistanceShorter"
+at = 0x1CC7E5
+call = "PushFade"
 
 [[hook]]
-at = 0x16086D
-call = "DistanceShorter"
-
-[[hook]]
-at = 0x17DAD3
-call = "DistanceShorter"
-
-[[hook]]
-at = 0x1CA69C
-call = "LimitLonger"
-
-[[hook]]
-at = 0x1D0FD6
-call = "LimitLonger"
-
-[[hook]]
-at = 0x1CA77A
-call = "LimitLonger"
-
-[[hook]]
-at = 0x1CB465
-call = "LimitLonger"
-
-[[hook]]
-at = 0x1D12C1
-call = "LimitLonger"
-
-[[hook]]
-at = 0x16DF94
-call = "LimitLonger"
-
-[[hook]]
-at = 0x15ADA8
-call = "LimitLonger"
-
-[[hook]]
-at = 0x16A1D8
-call = "DistanceShorterSquared"
-
-[[hook]]
-at = 0x1CA65F
-call = "PropLimit"
-
-[[hook]]
-at = 0x16DF4D
-call = "ParticleView"
-
-[[hook]]
-at = 0x16DFFB
-call = "ParticleFade"
-
-[[hook]]
-at = 0x160919
-call = "GroundCoverFull"
-
-[[hook]]
-at = 0x1EE5EA
-call = "DrawListRoom"
+at = 0x20F0DE
+call = "FilmTime"
 
 # src/game/fps_counter.cpp
 [[hook]]
@@ -603,16 +628,6 @@ after = true
 [[hook]]
 at = 0x1BD69F
 call = "StickLook"
-
-# src/game/hooks.cpp, the 0.8 step of the move speed
-[[hook]]
-at = 0x1CC672
-call = "MoveEase"
-
-# src/game/hooks.cpp, the enemies' aim
-[[hook]]
-at = 0x19110A
-call = "EnemyAimBlend"
 
 # src/game/menu_animations.cpp, before the Flash player's tick
 [[hook]]
