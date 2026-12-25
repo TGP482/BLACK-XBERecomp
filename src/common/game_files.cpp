@@ -13,8 +13,10 @@
 #include <algorithm>
 #include <cwctype>
 #include <fstream>
+#include <system_error>
 
 #include "app/app.h"
+#include "common/command_line.h"
 #include "core/log.h"
 #include "image_symbols.h"
 #include "kernel/crypto.h"
@@ -164,9 +166,21 @@ bool ConvertEurope(std::vector<uint8_t>& xbe) {
 }  // namespace
 
 bool FindGame(GameFiles& game) {
-    fs::path assets = FindAssets();
-    std::vector<fs::path> isos;
+    // --game names a disc image, or a folder searched as assets is
     std::error_code ec;
+    fs::path given = GameArgument();
+    try {
+        (void)given.string();  // how the kernel's files take it
+    } catch (const std::system_error&) {
+        const wchar_t* why = L"Windows can't pass this path to the game. Move it to a folder with plain letters in its name.";
+        if (PrepareOnly()) PrintLine(std::wstring(L"wrong-input game ") + why);
+        else MessageBoxW(nullptr, why, kGame.short_title, MB_ICONERROR);
+        return false;
+    }
+    bool image = fs::is_regular_file(given, ec);
+    fs::path assets = given.empty() ? FindAssets() : image ? fs::path() : given;
+    std::vector<fs::path> isos;
+    if (image) isos.push_back(given);
     if (!assets.empty())
         for (auto& e : fs::directory_iterator(assets, ec)) {
             std::wstring ext = e.path().extension().wstring();
@@ -218,8 +232,15 @@ bool FindGame(GameFiles& game) {
         if (consider(iso, std::move(xbe), std::move(disc))) return true;
     }
 
+    if (PrepareOnly()) {
+        PrintLine(other_name.empty() ? L"wrong-input game There is no original Xbox game in it. Pick the disc image (.iso) of Black, or its "
+                                       L"folder with default.xbe."
+                                     : L"wrong-input game This isn't the USA or Europe release of Black for the original Xbox.");
+        return false;
+    }
     if (other_name.empty()) {
-        MessageBoxW(nullptr, kGame.missing, kGame.short_title, MB_ICONERROR);
+        std::wstring missing = given.empty() ? kGame.missing : L"The game is not in " + given.wstring() + L".";
+        MessageBoxW(nullptr, missing.c_str(), kGame.short_title, MB_ICONERROR);
         return false;
     }
     std::wstring text = other_name.filename().wstring() +
