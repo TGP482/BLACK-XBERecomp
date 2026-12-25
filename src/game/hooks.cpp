@@ -154,6 +154,9 @@ void MenuTick(X86Context& ctx, uint8_t*) {
 // what a step made once a frame at 30 becomes over the real frame: factor to the power of this
 static float FrameShare() { return FrameTime() / G<float>(kGameFrameTime); }
 
+// a blend that takes this share of the way a frame at 30, over the real frame
+static float BlendShare(float k) { return 1 - std::pow(1 - k, FrameShare()); }
+
 // weapon
 constexpr uint32_t kWeaponOwner = 0xF0;
 // player
@@ -309,7 +312,7 @@ void SwayBegin(X86Context& ctx, uint8_t*) {
     for (int i = 0; i < 2; i++) {
         float& k = G<float>(g_sway + i * 4);
         g_sway_share[i] = k;
-        k = 1 - std::pow(1 - k, FrameShare());
+        k = BlendShare(k);
     }
 }
 void SwayEnd(X86Context&, uint8_t*) {
@@ -320,6 +323,9 @@ void SwayEnd(X86Context&, uint8_t*) {
 
 // The player's move speed eases to the stick's by at most a fixed step a frame: the step of a frame at 30
 void MoveEase(X86Context& ctx, uint8_t*) { ctx.xmm[1].f[0] *= FrameShare(); }
+
+// xmm1 the share of the way to its target an enemy's aim takes a frame
+void EnemyAimBlend(X86Context& ctx, uint8_t*) { ctx.xmm[1].f[0] = BlendShare(ctx.xmm[1].f[0]); }
 
 static float Dt() { return G<float>(R32(kWorld) + kTimerDt); }
 

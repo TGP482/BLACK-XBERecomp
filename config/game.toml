@@ -609,6 +609,11 @@ call = "StickLook"
 at = 0x1CC672
 call = "MoveEase"
 
+# src/game/hooks.cpp, the enemies' aim
+[[hook]]
+at = 0x19110A
+call = "EnemyAimBlend"
+
 # src/game/menu_animations.cpp, before the Flash player's tick
 [[hook]]
 at = 0x124624
