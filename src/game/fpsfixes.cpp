@@ -275,6 +275,20 @@ X86_FUNC(sub_001B3420) {
 // xmm0 the share of the way the death camera takes a frame
 void DeathCameraBlend(X86Context& ctx, uint8_t*) { ctx.xmm[0].f[0] = BlendShare(ctx.xmm[0].f[0]); }
 
+// [esp+8] the share of the way a scripted camera takes a frame
+void CameraBlend(X86Context& ctx, uint8_t*) {
+    float& k = G<float>(ctx.esp + 8);
+    k = BlendShare(k);
+}
+
+constexpr uint32_t kShakeClock = 0x70;
+
+// A scripted camera shakes again from 0.6 to 0.63 s, one frame at 30: once, as its clock passes 0.6. xmm0 the new time
+bool SecondShake(X86Context& ctx, uint8_t*) {
+    float last = std::exchange(G<float>(ctx.edi + kShakeClock), ctx.xmm[0].f[0]);
+    return last <= 0.6f && ctx.xmm[0].f[0] > 0.6f;
+}
+
 // xmm0 the farthest a character may move a frame
 void CharacterTopSpeed(X86Context& ctx, uint8_t*) { ctx.xmm[0].f[0] *= FrameShare(); }
 
