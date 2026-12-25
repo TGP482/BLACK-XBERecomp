@@ -631,6 +631,10 @@ call = "HudRoundMove"
 at = 0x1288C1
 call = "StatWait"
 
+[[hook]]
+at = 0x1C6565
+call = "DeathCameraBlend"
+
 # src/game/fps_counter.cpp
 [[hook]]
 at = 0x20F8BF

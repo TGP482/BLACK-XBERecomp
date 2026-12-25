@@ -86,14 +86,35 @@ constexpr uint32_t kPlayerWeapon = 0x29C;
 constexpr uint32_t kPlayerZoom = 0x2A4;
 constexpr uint32_t kPlayerFireRequest = 0x32C;
 
-// The zoom of the aim grows or shrinks by a fixed share a frame
+// weapon
+constexpr uint32_t kWeaponState = 0xD8;
+constexpr uint32_t kWeaponWait = 0xDC;
+constexpr uint32_t kWeaponScope = 0x102;  // 2 looks through the scope
+constexpr uint32_t kWeaponAiming = 0x105;
+// weapon data
+constexpr uint32_t kDataScopeZoom = 0xB8;
+constexpr uint32_t kDataZoomStep = 0xBC;
+
+// The zoom of the aim grows or shrinks by a fixed share a frame. Whole steps at 30 end past the aim's own zoom:
+// it goes on to where they do
 void ZoomStep(X86Context& ctx, uint8_t*) {
+    bool aiming = G<uint8_t>(ctx.ecx + kWeaponAiming);
     float old = G<float>(R32(ctx.ecx + kWeaponOwner) + kPlayerZoom);
     float now = ctx.xmm[0].f[0];
+    float end = now;
+    if (aiming) {
+        uint32_t data = R32(ctx.ecx + kWeaponData);
+        bool scope = G<uint8_t>(ctx.ecx + kWeaponScope) == 2;
+        float aim = G<float>(data + (scope ? kDataScopeZoom : kDataAimZoom));
+        float step = 1 + G<float>(data + kDataZoomStep);
+        end = std::pow(step, std::ceil(std::log(aim) / std::log(step)));
+        if (now == old && old >= aim && old < end) now = old * step;
+    }
     if (now == old || old <= 0) return;
-    bool out = !G<uint8_t>(ctx.ecx + 0x105) && old > 1;  // back towards 1
-    ctx.xmm[0].f[0] = out ? 1 + (old - 1) * std::pow((now - 1) / (old - 1), FrameShare())
-                          : old * std::pow(now / old, FrameShare());
+    bool out = !aiming && old > 1;  // back towards 1
+    float zoom = out ? 1 + (old - 1) * std::pow((now - 1) / (old - 1), FrameShare())
+                     : old * std::pow(now / old, FrameShare());
+    ctx.xmm[0].f[0] = aiming && now > old ? std::min(zoom, end) : zoom;
 }
 
 // recoil dies away by a factor a frame
@@ -161,10 +182,6 @@ static float WholeFrames(float wait, float rest) {
 }
 
 static bool g_idle_early;
-
-// weapon
-constexpr uint32_t kWeaponState = 0xD8;
-constexpr uint32_t kWeaponWait = 0xDC;
 
 // the wait between a weapon's shots. The frame of a first shot is part of it: the fire clip runs that frame too
 // and holds its next shot where the wait ends
