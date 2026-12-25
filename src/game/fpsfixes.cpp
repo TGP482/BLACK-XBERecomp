@@ -240,6 +240,21 @@ void MoveEase(X86Context& ctx, uint8_t*) { ctx.xmm[1].f[0] *= FrameShare(); }
 // xmm1 the share of the way to its target an enemy's aim takes a frame
 void EnemyAimBlend(X86Context& ctx, uint8_t*) { ctx.xmm[1].f[0] = BlendShare(ctx.xmm[1].f[0]); }
 
+// xmm0 the share of the way to its wanted move an enemy takes a frame
+void EnemyMoveBlend(X86Context& ctx, uint8_t*) { ctx.xmm[0].f[0] = BlendShare(ctx.xmm[0].f[0]); }
+
+constexpr uint32_t kAiTurn = 0xA44;
+
+// The enemies take turns to think, one a frame: between the game's frames it is no one's. ebx the AI
+X86_EXTERN_FUNC(__imp__sub_001B3420);
+X86_FUNC(sub_001B3420) {
+    uint32_t at = ctx.ebx + kAiTurn;
+    uint32_t turn = R32(at);
+    if (!g_game_tick) W32(at, ~0u);
+    __imp__sub_001B3420(ctx, base);
+    if (!g_game_tick) W32(at, turn);
+}
+
 // xmm0 the share of the way the death camera takes a frame
 void DeathCameraBlend(X86Context& ctx, uint8_t*) { ctx.xmm[0].f[0] = BlendShare(ctx.xmm[0].f[0]); }
 
