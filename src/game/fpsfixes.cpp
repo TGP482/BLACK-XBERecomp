@@ -118,6 +118,36 @@ void SwayEnd(X86Context&, uint8_t*) {
     g_sway = 0;
 }
 
+// An effect that shows for a count of frames: true when the count moves on. Its first comes at once
+static bool EffectTick(float& held, bool first) {
+    held = first ? 1 : held + FrameShare();
+    if (held < 1 - FrameShare() * 0.05f) return false;  // frame times waver a little
+    held -= 1;
+    return true;
+}
+
+constexpr uint32_t kFlashCount = 0xC9;
+
+// the muzzle flash shows for two frames and lights the gun, ecx its object
+X86_EXTERN_FUNC(__imp__sub_0015E6C0);
+X86_FUNC(sub_0015E6C0) {
+    static float held;
+    if (!EffectTick(held, G<uint8_t>(ctx.ecx + kFlashCount) == 0)) return Return(ctx, ctx.eax, 0);
+    __imp__sub_0015E6C0(ctx, base);
+}
+
+constexpr uint32_t kTracers = 18;
+constexpr uint32_t kTracerVertices = 0x100;  // bytes
+constexpr uint8_t kTracerStart = 3;
+
+// a tracer goes through a picture a frame. cl its count, esi the tracers left, eax its vertices
+bool TracerTick(X86Context& ctx, uint8_t*) {
+    static float held[kTracers];
+    if (EffectTick(held[(ctx.esi - 1) % kTracers], uint8_t(ctx.ecx) == kTracerStart)) return true;
+    ctx.eax += kTracerVertices;
+    return false;
+}
+
 static float Dt() { return G<float>(R32(kWorld) + kTimerDt); }
 
 // A wait set and tested once a frame lasts whole frames of the game's frame time: as many at any frame rate.

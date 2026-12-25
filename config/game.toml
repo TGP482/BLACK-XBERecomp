@@ -571,6 +571,11 @@ at = 0x1ED1E0
 call = "GameTick"
 on_false = "ret"
 
+[[hook]]
+at = 0x159B0A
+call = "TracerTick"
+on_false = 0x159CBD
+
 # src/game/fps_counter.cpp
 [[hook]]
 at = 0x20F8BF
