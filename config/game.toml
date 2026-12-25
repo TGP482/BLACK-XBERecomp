@@ -464,11 +464,11 @@ call = "ContactReach"
 
 [[hook]]
 at = 0xE054A
-call = "RagdollLookAhead"
+call = "LookAhead"
 
 [[hook]]
 at = 0xE056D
-call = "RagdollLookAhead"
+call = "LookAhead"
 
 [[hook]]
 at = 0x78B0F
@@ -634,6 +634,23 @@ call = "StatWait"
 [[hook]]
 at = 0x1C6565
 call = "DeathCameraBlend"
+
+[[hook]]
+at = 0x1998EA
+call = "LookAhead"
+
+[[hook]]
+at = 0x19DFA7
+call = "LookAhead"
+
+[[hook]]
+at = 0x1AA363
+call = "LookAhead"
+
+[[hook]]
+at = 0x1B34E1
+call = "GameTick"
+on_false = 0x1B34F7
 
 # src/game/fps_counter.cpp
 [[hook]]

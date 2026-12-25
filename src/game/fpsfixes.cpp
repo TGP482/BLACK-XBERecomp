@@ -368,8 +368,8 @@ void JointTurnCapNext(X86Context& ctx, uint8_t*) { ctx.xmm[6].f[0] *= FrameShare
 // contacts are searched this far ahead at least: twice the fall of a step at the game's frame rate
 void ContactReach(X86Context& ctx, uint8_t*) { ctx.xmm[1].f[0] = 1 / G<float>(kGameFrameTime); }
 
-// a ragdoll brakes for a wall within 8 frames of its speed: frames of the game's frame rate
-void RagdollLookAhead(X86Context& ctx, uint8_t*) {
+// a ragdoll brakes for a wall and an enemy heads for its target 8 frames ahead: frames of the game's frame rate
+void LookAhead(X86Context& ctx, uint8_t*) {
     if (float share = FrameShare(); share > 0) ctx.xmm[0].f[0] /= share;
 }
 
