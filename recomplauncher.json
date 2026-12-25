@@ -17,7 +17,8 @@
   "start": {
     "program": ["BLACK.exe"],
     "args": ["--game={input:game}"],
-    "env": { "WINEDLLOVERRIDES": "d3dcompiler_47=n,b" }
+    "env": { "WINEDLLOVERRIDES": "d3dcompiler_47=n,b" },
+    "opens": "game"
   },
   "prepare": {
     "program": ["BLACK.exe"],
