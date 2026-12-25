@@ -32,6 +32,10 @@ static float FrameTime() {
     return dt;
 }
 
+static bool g_game_tick;  // this frame ends one of the game's frame rate
+// counts of frames move on only here
+bool GameTick(X86Context&, uint8_t*) { return g_game_tick; }
+
 // what a step made once a frame at 30 becomes over the real frame: factor to the power of this
 static float FrameShare() { return FrameTime() / G<float>(kGameFrameTime); }
 
@@ -249,13 +253,16 @@ static void ScaleBodies(uint32_t world, float by) {
 
 // The physics world steps once a frame by the frame time of the level's start and bodies hold their move a step:
 // both follow the real frame time, before the characters write theirs
-static bool g_rest_tick;
 void PhysicsTime(X86Context&, uint8_t*) {
     uint32_t physics = R32(kPhysics);
     uint32_t solver = physics ? R32(physics) : 0;
     uint32_t world = solver ? R32(solver + kSolverWorld) : 0;
     float dt = FrameTime();
     float share = FrameShare();
+    static float ticks;
+    ticks += share;
+    g_game_tick = ticks >= 1;
+    if (g_game_tick) ticks -= 1;
     if (!world || !(dt > 0)) return;
     float& step = G<float>(world + kPhysicsStep);
     if (step > 0 && step != dt) ScaleBodies(world, dt / step);
@@ -268,15 +275,13 @@ void PhysicsTime(X86Context&, uint8_t*) {
     // step, the count runs at the game's frame rate
     static float limit;
     static float written;
-    static float ticks;
     float& now = G<float>(world + kPhysicsRestLimit);
     if (now != written) limit = now;
     now = written = limit * share * share;
-    ticks += share;
-    g_rest_tick = ticks >= 1;
-    if (g_rest_tick) ticks -= 1;
 }
-bool BodyRestTick(X86Context&, uint8_t*) { return g_rest_tick; }
+
+// eax the frames until a blast reaches an object, kept in a byte: too many of the real ones wrap around
+void BlastDelay(X86Context& ctx, uint8_t*) { ctx.eax = uint32_t(float(ctx.eax) * FrameShare()); }
 
 // a body's damping is a factor a step, its top speed a move a step
 void BodyDamping(X86Context& ctx, uint8_t*) {

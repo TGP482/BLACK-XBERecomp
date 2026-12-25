@@ -439,7 +439,7 @@ call = "BodyTopSpeed"
 
 [[hook]]
 at = 0x77EE9
-call = "BodyRestTick"
+call = "GameTick"
 on_false = 0x77EEF
 
 [[hook]]
@@ -531,6 +531,20 @@ call = "PushFade"
 [[hook]]
 at = 0x20F0DE
 call = "FilmTime"
+
+[[hook]]
+at = 0x1C82DC
+call = "BlastDelay"
+
+[[hook]]
+at = 0x1CE7AC
+call = "GameTick"
+on_false = 0x1CE7B1
+
+[[hook]]
+at = 0x1ECDD7
+call = "GameTick"
+on_false = 0x1ECDDE
 
 # src/game/fps_counter.cpp
 [[hook]]
