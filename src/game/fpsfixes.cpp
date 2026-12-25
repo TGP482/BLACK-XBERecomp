@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cmath>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -53,11 +54,14 @@ X86_FUNC(sub_000BE3F0) {
         return R32(t + kTimerWholeSteps) + parts;
     };
     double before = steps();
-    float time = G<float>(t + kTimerTime);
+    static std::unordered_map<uint32_t, double> times;  // a float drops part of a short frame after an hour
+    double& time = times[t];
+    if (float(time) != G<float>(t + kTimerTime)) time = G<float>(t + kTimerTime);  // reset by the game
     __imp__sub_000BE3F0(ctx, base);
     float dt = FrameTime();
     G<float>(t + kTimerDt) = dt / std::max(R32(t + kTimerDivisor), 1u);
-    G<float>(t + kTimerTime) = time + float((steps() - before) * dt);
+    time += (steps() - before) * dt;
+    G<float>(t + kTimerTime) = float(time);
 }
 
 // frame throttle: sleeps that gave the console's one CPU to the loader
