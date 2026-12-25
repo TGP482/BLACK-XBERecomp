@@ -611,6 +611,26 @@ at = 0x1B3502
 call = "GameTick"
 on_false = 0x1B35AE
 
+[[hook]]
+at = 0x12BEA6
+call = "CountPulse"
+
+[[hook]]
+at = 0x12BF34
+call = "CountPulse"
+
+[[hook]]
+at = 0x12D674
+call = "HudRoundTurn"
+
+[[hook]]
+at = 0x12D6EB
+call = "HudRoundMove"
+
+[[hook]]
+at = 0x1288C1
+call = "StatWait"
+
 # src/game/fps_counter.cpp
 [[hook]]
 at = 0x20F8BF

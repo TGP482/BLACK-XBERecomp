@@ -489,6 +489,23 @@ void MaterialPhase(X86Context& ctx, uint8_t*) {
 // xmm0 a phase that just took a full step
 void MaterialPhaseStep(X86Context& ctx, uint8_t*) { ctx.xmm[0].f[0] -= kPhaseStep * (1 - FrameShare()); }
 
+// HUD
+
+// xmm0 what the text of a pickup count grows or shrinks by a frame
+void CountPulse(X86Context& ctx, uint8_t*) { ctx.xmm[0].f[0] = std::pow(ctx.xmm[0].f[0], FrameShare()); }
+
+// a shot throws a round off the magazine: xmm3 its turn a frame, edi its move, xmm0 and xmm1 the place after it
+void HudRoundTurn(X86Context& ctx, uint8_t*) { ctx.xmm[3].f[0] *= FrameShare(); }
+void HudRoundMove(X86Context& ctx, uint8_t*) {
+    float held_back = 1 - FrameShare();
+    ctx.xmm[0].f[0] -= G<float>(ctx.edi - 4) * held_back;
+    ctx.xmm[1].f[0] += G<float>(ctx.edi) * held_back;
+}
+
+// The mission stats wait 0.01 s between steps, less than a frame at 30: they wait one of the game's frames instead.
+// ebx the wait, what it ran over by is kept
+void StatWait(X86Context& ctx, uint8_t*) { ctx.xmm[0].f[0] = G<float>(ctx.ebx) + G<float>(kGameFrameTime); }
+
 // Blur and films
 
 // the blur holds for the animation's frames times the last frame's time: frames of the game's frame rate instead
