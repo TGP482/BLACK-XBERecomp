@@ -662,6 +662,10 @@ call = "SecondShake"
 on_true = 0x201568
 on_false = 0x20195F
 
+[[hook]]
+at = 0x134C71
+call = "HudRoundWait"
+
 # src/game/fps_counter.cpp
 [[hook]]
 at = 0x20F8BF

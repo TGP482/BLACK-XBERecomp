@@ -533,6 +533,9 @@ void HudRoundMove(X86Context& ctx, uint8_t*) {
     ctx.xmm[1].f[0] += G<float>(ctx.edi) * held_back;
 }
 
+// a big magazine throws a round once its shots add up to 0.04 s, a frame each: xmm0 a frame of the game's frame rate
+void HudRoundWait(X86Context& ctx, uint8_t*) { ctx.xmm[0].f[0] = G<float>(kGameFrameTime); }
+
 // The mission stats wait 0.01 s between steps, less than a frame at 30: they wait one of the game's frames instead.
 // ebx the wait, what it ran over by is kept
 void StatWait(X86Context& ctx, uint8_t*) { ctx.xmm[0].f[0] = G<float>(ctx.ebx) + G<float>(kGameFrameTime); }
