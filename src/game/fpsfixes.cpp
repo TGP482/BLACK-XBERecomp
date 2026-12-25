@@ -370,6 +370,10 @@ void JointTurnBack(X86Context& ctx, uint8_t*) {
 // xmm0 the pull of a thrown object to its target, weighed against 1 of its own way each frame
 void ObjectPull(X86Context& ctx, uint8_t*) { ctx.xmm[0].f[0] = std::pow(1 + ctx.xmm[0].f[0], FrameShare()) - 1; }
 
+// flying debris turns by a fixed angle a frame, xmm0, and by a factor less each frame
+void DebrisTurn(X86Context& ctx, uint8_t*) { ctx.xmm[0].f[0] *= FrameShare(); }
+void DebrisTurnFade(X86Context& ctx, uint8_t*) { ctx.xmm[0].f[0] = std::pow(ctx.xmm[0].f[0], FrameShare()); }
+
 // Glass
 
 constexpr uint32_t kShardAngle = 0xF4;

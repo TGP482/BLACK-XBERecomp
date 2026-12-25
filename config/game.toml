@@ -576,6 +576,27 @@ at = 0x159B0A
 call = "TracerTick"
 on_false = 0x159CBD
 
+[[hook]]
+at = 0x1E492F
+call = "DebrisTurn"
+
+[[hook]]
+at = 0x1E4969
+call = "DebrisTurn"
+
+[[hook]]
+at = 0x1E498F
+call = "DebrisTurn"
+
+[[hook]]
+at = 0x1E49F5
+call = "DebrisTurnFade"
+
+[[hook]]
+at = 0x1D75AC
+call = "GameTick"
+on_false = 0x1D76DE
+
 # src/game/fps_counter.cpp
 [[hook]]
 at = 0x20F8BF
