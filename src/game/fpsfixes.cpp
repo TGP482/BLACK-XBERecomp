@@ -206,6 +206,9 @@ void MoveEase(X86Context& ctx, uint8_t*) { ctx.xmm[1].f[0] *= FrameShare(); }
 // xmm1 the share of the way to its target an enemy's aim takes a frame
 void EnemyAimBlend(X86Context& ctx, uint8_t*) { ctx.xmm[1].f[0] = BlendShare(ctx.xmm[1].f[0]); }
 
+// xmm0 the share of the way the death camera takes a frame
+void DeathCameraBlend(X86Context& ctx, uint8_t*) { ctx.xmm[0].f[0] = BlendShare(ctx.xmm[0].f[0]); }
+
 // xmm0 the farthest a character may move a frame
 void CharacterTopSpeed(X86Context& ctx, uint8_t*) { ctx.xmm[0].f[0] *= FrameShare(); }
 
@@ -329,6 +332,9 @@ void JointTurnBack(X86Context& ctx, uint8_t*) {
         if (locked || low > 0) low *= share;
     }
 }
+
+// xmm0 the pull of a thrown object to its target, weighed against 1 of its own way each frame
+void ObjectPull(X86Context& ctx, uint8_t*) { ctx.xmm[0].f[0] = std::pow(1 + ctx.xmm[0].f[0], FrameShare()) - 1; }
 
 // Glass
 

@@ -554,6 +554,18 @@ call = "MaterialPhase"
 at = 0x16E7E4
 call = "MaterialPhaseStep"
 
+[[hook]]
+at = 0x1C699B
+call = "DeathCameraBlend"
+
+[[hook]]
+at = 0x1C6BAD
+call = "DeathCameraBlend"
+
+[[hook]]
+at = 0x1CB055
+call = "ObjectPull"
+
 # src/game/fps_counter.cpp
 [[hook]]
 at = 0x20F8BF
