@@ -36,7 +36,7 @@ static float FrameTime() {
 }
 
 static bool g_game_tick;  // this frame ends one of the game's frame rate
-// counts of frames move on only here
+// counts of frames move on and fire hurts only here
 bool GameTick(X86Context&, uint8_t*) { return g_game_tick; }
 
 // what a step made once a frame at 30 becomes over the real frame: factor to the power of this

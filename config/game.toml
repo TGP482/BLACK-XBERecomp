@@ -566,6 +566,11 @@ call = "DeathCameraBlend"
 at = 0x1CB055
 call = "ObjectPull"
 
+[[hook]]
+at = 0x1ED1E0
+call = "GameTick"
+on_false = "ret"
+
 # src/game/fps_counter.cpp
 [[hook]]
 at = 0x20F8BF
