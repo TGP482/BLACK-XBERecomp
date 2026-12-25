@@ -23,6 +23,7 @@
 #include <SDL3/SDL.h>
 
 #include "app/app.h"
+#include "common/command_line.h"
 #include "core/input.h"
 #include "core/log.h"
 #include "hook_exports.h"
@@ -780,6 +781,35 @@ bool BuildWithWindow(std::vector<Target>& targets) {
     return ok && g_start;
 }
 
+// --prepare: the build without the window, its progress and what went wrong printed for the launcher
+bool BuildAndPrint(std::vector<Target>& targets) {
+    if (std::wstring blocker = Blocker(targets); !blocker.empty()) {
+        PrintLine(blocker);
+        return false;
+    }
+    SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);  // no sleep while it works
+    bool ok = false;
+    std::atomic<bool> done{false};
+    std::thread worker([&] {
+        ok = Build(targets);
+        done = true;
+    });
+    std::wstring shown;
+    while (!done) {
+        wchar_t fraction[16];
+        swprintf(fraction, 16, L"%.2f", std::min(Fraction(), 0.99f));
+        std::wstring line = std::wstring(L"progress ") + fraction + L" " + StageText();
+        if (std::wstring left = TimeLeftText(); !left.empty()) line += L". " + left;
+        if (line != shown) PrintLine(line);
+        shown = line;
+        Sleep(250);
+    }
+    worker.join();
+    SetThreadExecutionState(ES_CONTINUOUS);
+    if (!ok) PrintLine(CompileLogTail() + L"\nPreparing the game failed. " + g_failure);
+    return ok;
+}
+
 }  // namespace
 
 bool PrepareGameCode(const GameFiles& game) {
@@ -790,12 +820,23 @@ bool PrepareGameCode(const GameFiles& game) {
     std::vector<Image> images = Images();
     std::vector<Target> stale = StaleTargets(game, images);
     for (const Target& target : stale) LOGR("Game code: building %ls.dll", target.image->exe.c_str());
-    bool built = stale.empty() || BuildWithWindow(stale);
+    bool built = stale.empty() || (PrepareOnly() ? BuildAndPrint(stale) : BuildWithWindow(stale));
     ReleaseMutex(lock);
     CloseHandle(lock);
     if (!built) return false;
+    bool loaded = false;
     for (const Image& image : images)
-        if (image.xbe == IMAGE_XBE && dispatch::Load(CodeDll(image))) return true;
+        if (!loaded && image.xbe == IMAGE_XBE) loaded = dispatch::Load(CodeDll(image));
+    if (loaded && PrepareOnly()) {
+        PrintLine(stale.empty() ? L"progress 1 Already built" : L"progress 1 The game is ready");
+        logx::Flush();
+        std::_Exit(0);
+    }
+    if (loaded) return true;
+    if (PrepareOnly()) {
+        PrintLine(L"The game's code could not be loaded, see the log in the logs folder.");
+        return false;
+    }
     MessageBoxW(nullptr, L"The game's code could not be loaded, see the log in the logs folder.", kGame.title,
                 MB_ICONERROR);
     return false;

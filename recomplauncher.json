@@ -1,0 +1,273 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "repo": "TGP482/BLACK-XBERecomp",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your copy of Black for the original Xbox, USA or Europe: its disc image (.iso), or its folder with default.xbe.",
+      "formats": [{ "type": "file", "extensions": ["iso", "xiso"] }, { "type": "folder" }],
+      "check": { "file": "default.xbe", "xdvdfs": "default.xbe" },
+      "dumps": [
+        { "name": "USA", "size": 7825162240, "crc32": "8007906b" },
+        { "name": "Europe", "size": 7825162240, "crc32": "5d28331e" }
+      ]
+    }
+  ],
+  "start": {
+    "program": ["BLACK.exe"],
+    "args": ["--game={input:game}"],
+    "env": { "WINEDLLOVERRIDES": "d3dcompiler_47=n,b" },
+    "opens": "game"
+  },
+  "prepare": {
+    "program": ["BLACK.exe"],
+    "args": ["--prepare", "--game={input:game}"],
+    "label": "The game's code, compiled for this PC",
+    "done": ["{install}/Black.dll"]
+  },
+  "saves": ["{install}/hdd/E", "{install}/black.toml"],
+  "folders": {
+    "logs": [{ "path": "{install}/logs" }],
+    "mods": [{ "path": "{install}/textures/replacement" }]
+  },
+  "actions": [
+    { "id": "mods", "label": "Open Textures Folder", "help": "Your .dds or .png images for Texture Replacement go here.", "open": "mods" }
+  ],
+  "system": {
+    "windows": { "version": "10", "graphics": { "d3d11": "11_0" } },
+    "minimum": {
+      "os": "Windows 10 64-bit",
+      "cpu": "2 cores and support for SSE4.2 and POPCNT\nIntel Nehalem (Intel Core 1st Generation)\nAMD Bulldozer (AMD FX series)",
+      "gpu": "Support for Direct3D 11 or Direct3D 12\nNVIDIA GeForce GT 630 (Kepler)\nAMD Radeon HD 7750\nIntel HD Graphics 510 (Skylake)",
+      "ram": "4 GB",
+      "storage": "3 GB for the game files, the compiled game code and saves"
+    }
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "toml",
+      "file": [{ "path": "{install}/black.toml" }],
+      "new": { "fps_cap": "1" }
+    }
+  ],
+  "settings": [
+    {
+      "id": "display_mode", "label": "Display Mode", "group": "Display",
+      "choices": [
+        { "label": "Borderless", "set": { "display_mode": "\"borderless\"" } },
+        { "label": "Fullscreen", "set": { "display_mode": "\"fullscreen\"" } },
+        { "label": "Windowed", "set": { "display_mode": "\"windowed\"" } }
+      ],
+      "defaults": { "display_mode": "\"borderless\"" }
+    },
+    {
+      "id": "resolution", "label": "Resolution", "group": "Display",
+      "help": "The game's own menu lists every mode your monitor has.",
+      "choices": [
+        { "label": "Desktop", "set": { "width": "0", "height": "0" } },
+        { "label": "1280 x 720", "set": { "width": "1280", "height": "720" } },
+        { "label": "1920 x 1080", "set": { "width": "1920", "height": "1080" } },
+        { "label": "2560 x 1440", "set": { "width": "2560", "height": "1440" } },
+        { "label": "3840 x 2160", "set": { "width": "3840", "height": "2160" } }
+      ],
+      "defaults": { "width": "0", "height": "0" }
+    },
+    {
+      "id": "render_resolution", "label": "Render Resolution (%)", "group": "Display",
+      "help": "What the game draws at, in percent of the resolution. Above 100 is sharper and needs a faster graphics card.",
+      "slider": { "key": "render_percent", "min": 20, "max": 200, "step": 5, "format": "%.0f" },
+      "defaults": { "render_percent": "100" }
+    },
+    {
+      "id": "fps_cap", "label": "Max Frame Rate", "group": "Display",
+      "help": "The original game ran at 30 FPS.",
+      "choices": [
+        { "label": "Refresh rate", "set": { "fps_cap": "1" } },
+        { "label": "30", "set": { "fps_cap": "30" } },
+        { "label": "60", "set": { "fps_cap": "60" } },
+        { "label": "75", "set": { "fps_cap": "75" } },
+        { "label": "90", "set": { "fps_cap": "90" } },
+        { "label": "120", "set": { "fps_cap": "120" } },
+        { "label": "144", "set": { "fps_cap": "144" } },
+        { "label": "165", "set": { "fps_cap": "165" } },
+        { "label": "240", "set": { "fps_cap": "240" } },
+        { "label": "360", "set": { "fps_cap": "360" } },
+        { "label": "Unlimited", "set": { "fps_cap": "0" } }
+      ],
+      "defaults": { "fps_cap": "1" }
+    },
+    {
+      "id": "vsync", "label": "V-Sync", "group": "Display",
+      "help": "Reduces screen tearing.",
+      "choices": [
+        { "label": "On", "set": { "vsync": "true" } },
+        { "label": "Off", "set": { "vsync": "false" } }
+      ],
+      "defaults": { "vsync": "true" }
+    },
+    {
+      "id": "hdr_output", "label": "HDR Output", "group": "Display",
+      "help": "Only on a display with Windows HDR turned on.",
+      "choices": [
+        { "label": "On", "set": { "hdr_output": "true" } },
+        { "label": "Off", "set": { "hdr_output": "false" } }
+      ],
+      "defaults": { "hdr_output": "true" }
+    },
+    {
+      "id": "fov", "label": "Field of View", "group": "Display",
+      "help": "70 is the game's own.",
+      "slider": { "key": "fov", "min": 45, "max": 140, "step": 1, "format": "%.0f" },
+      "defaults": { "fov": "70" }
+    },
+    {
+      "id": "viewmodel_fov", "label": "Viewmodel Field of View", "group": "Display",
+      "help": "For the weapon and arms. 70 is the game's own.",
+      "slider": { "key": "viewmodel_fov", "min": 45, "max": 140, "step": 1, "format": "%.0f" },
+      "defaults": { "viewmodel_fov": "70" }
+    },
+    {
+      "id": "fmv_scale", "label": "FMV Scale", "group": "Display",
+      "help": "Fill zooms the 4:3 films to fill a wide screen.",
+      "choices": [
+        { "label": "Fill", "set": { "fmv_scale": "0" } },
+        { "label": "4:3", "set": { "fmv_scale": "1" } }
+      ],
+      "defaults": { "fmv_scale": "0" }
+    },
+    {
+      "id": "colour_blind", "label": "Colour Blind Mode", "group": "Display",
+      "choices": [
+        { "label": "Off", "set": { "colour_blind": "0" } },
+        { "label": "Protanopia", "set": { "colour_blind": "1" } },
+        { "label": "Deuteranopia", "set": { "colour_blind": "2" } },
+        { "label": "Tritanopia", "set": { "colour_blind": "3" } }
+      ],
+      "defaults": { "colour_blind": "0" }
+    },
+    {
+      "id": "fps_counter", "label": "FPS Counter", "group": "Display",
+      "choices": [
+        { "label": "Off", "set": { "fps_counter": "false" } },
+        { "label": "On", "set": { "fps_counter": "true" } }
+      ],
+      "defaults": { "fps_counter": "false" }
+    },
+    {
+      "id": "renderer", "label": "Renderer", "group": "Graphics",
+      "help": "Automatic uses DirectX 12 where it runs, else DirectX 11, and Vulkan on Linux.",
+      "choices": [
+        { "label": "Automatic", "set": { "renderer": "\"auto\"" } },
+        { "label": "DirectX 12", "set": { "renderer": "\"d3d12\"" } },
+        { "label": "DirectX 11", "set": { "renderer": "\"d3d11\"" } },
+        { "label": "Vulkan", "set": { "renderer": "\"vulkan\"" } }
+      ],
+      "defaults": { "renderer": "\"auto\"" }
+    },
+    {
+      "id": "anti_aliasing", "label": "Anti Aliasing", "group": "Graphics",
+      "help": "FSR 3 upscales from the render resolution.",
+      "choices": [
+        { "label": "Off", "set": { "msaa": "0", "taa": "false", "fsr": "false" } },
+        { "label": "2x MSAA", "set": { "msaa": "2", "taa": "false", "fsr": "false" } },
+        { "label": "4x MSAA", "set": { "msaa": "4", "taa": "false", "fsr": "false" } },
+        { "label": "8x MSAA", "set": { "msaa": "8", "taa": "false", "fsr": "false" } },
+        { "label": "TAA", "set": { "msaa": "0", "taa": "true", "fsr": "false" } },
+        { "label": "FSR 3", "set": { "msaa": "0", "taa": "false", "fsr": "true" } }
+      ],
+      "defaults": { "msaa": "0", "taa": "false", "fsr": "false" }
+    },
+    {
+      "id": "smaa", "label": "SMAA", "group": "Graphics",
+      "help": "Smooths edges across the whole picture. Can be combined with MSAA.",
+      "choices": [
+        { "label": "Off", "set": { "smaa": "false" } },
+        { "label": "On", "set": { "smaa": "true" } }
+      ],
+      "defaults": { "smaa": "false" }
+    },
+    {
+      "id": "anisotropic_filtering", "label": "Anisotropic Filtering", "group": "Graphics",
+      "help": "Keeps textures sharp at shallow angles.",
+      "choices": [
+        { "label": "Game default", "set": { "anisotropic_filtering": "0" } },
+        { "label": "2x", "set": { "anisotropic_filtering": "2" } },
+        { "label": "4x", "set": { "anisotropic_filtering": "4" } },
+        { "label": "8x", "set": { "anisotropic_filtering": "8" } },
+        { "label": "16x", "set": { "anisotropic_filtering": "16" } }
+      ],
+      "defaults": { "anisotropic_filtering": "0" }
+    },
+    {
+      "id": "draw_distance", "label": "Draw Distance", "group": "Graphics",
+      "help": "Keeps distant objects detailed for longer.",
+      "choices": [
+        { "label": "Game default", "set": { "draw_distance": "1" } },
+        { "label": "2x", "set": { "draw_distance": "2" } },
+        { "label": "4x", "set": { "draw_distance": "4" } },
+        { "label": "8x", "set": { "draw_distance": "8" } },
+        { "label": "12x", "set": { "draw_distance": "12" } },
+        { "label": "16x", "set": { "draw_distance": "16" } }
+      ],
+      "defaults": { "draw_distance": "1" }
+    },
+    {
+      "id": "ambient_occlusion", "label": "Ambient Occlusion", "group": "Graphics",
+      "help": "Soft shadows where surfaces meet.",
+      "choices": [
+        { "label": "Off", "set": { "ambient_occlusion": "0" } },
+        { "label": "SSAO", "set": { "ambient_occlusion": "1" } },
+        { "label": "GTAO", "set": { "ambient_occlusion": "2" } }
+      ],
+      "defaults": { "ambient_occlusion": "0" }
+    },
+    {
+      "id": "reload_blur", "label": "Reload Blur", "group": "Graphics",
+      "choices": [
+        { "label": "On", "set": { "reload_blur": "true" } },
+        { "label": "Off", "set": { "reload_blur": "false" } }
+      ],
+      "defaults": { "reload_blur": "true" }
+    },
+    {
+      "id": "custom_textures", "label": "Texture Replacement", "group": "Graphics",
+      "help": "Uses the images in the textures folder in place of the game's.",
+      "choices": [
+        { "label": "Off", "set": { "custom_textures": "false" } },
+        { "label": "On", "set": { "custom_textures": "true" } }
+      ],
+      "defaults": { "custom_textures": "false" }
+    },
+    {
+      "id": "language", "label": "Language", "group": "General",
+      "help": "The USA release has English only.",
+      "choices": [
+        { "label": "Automatic", "set": { "language": "\"auto\"" } },
+        { "label": "English", "set": { "language": "\"int\"" } },
+        { "label": "French", "set": { "language": "\"fra\"" } },
+        { "label": "German", "set": { "language": "\"deu\"" } },
+        { "label": "Italian", "set": { "language": "\"ita\"" } },
+        { "label": "Spanish", "set": { "language": "\"esp\"" } }
+      ],
+      "defaults": { "language": "\"auto\"" }
+    },
+    {
+      "id": "skip_intros", "label": "Skip Intro", "group": "General",
+      "choices": [
+        { "label": "Off", "set": { "skip_intros": "false" } },
+        { "label": "On", "set": { "skip_intros": "true" } }
+      ],
+      "defaults": { "skip_intros": "false" }
+    },
+    {
+      "id": "pause_on_focus_loss", "label": "Pause On Focus Loss", "group": "General",
+      "choices": [
+        { "label": "On", "set": { "pause_on_focus_loss": "true" } },
+        { "label": "Off", "set": { "pause_on_focus_loss": "false" } }
+      ],
+      "defaults": { "pause_on_focus_loss": "true" }
+    }
+  ]
+}
