@@ -16,6 +16,7 @@ using namespace layout;
 // Time
 
 constexpr uint32_t kFrameCount = 0x2F4368;
+static double g_game_frames;  // since the start, at the game's frame rate
 
 // seconds the last frame took, the frame time the game was made for at most
 static float FrameTime() {
@@ -26,6 +27,7 @@ static float FrameTime() {
     if (uint32_t f = R32(kFrameCount); f != frame) {
         auto now = clock::now();
         dt = std::min(std::chrono::duration<float>(now - last).count(), G<float>(kGameFrameTime));
+        g_game_frames += dt / G<float>(kGameFrameTime);
         frame = f;
         last = now;
     }
@@ -414,6 +416,19 @@ X86_FUNC(sub_00155960) {
     game_dt = game_was;
     world_time = game_time = 0;
 }
+
+// Materials
+
+constexpr uint32_t kMaterialSpeed = 0x20;
+constexpr float kPhaseStep = 0.01f;
+
+// Animated materials count frames for their phase, 0 to 1. ebp+8 the material, eax where the phase sits
+void MaterialPhase(X86Context& ctx, uint8_t*) {
+    int speed = G<int8_t>(R32(ctx.ebp + 8) + kMaterialSpeed);
+    G<float>(ctx.eax) = float(std::fmod(speed * g_game_frames * kPhaseStep, 1.0));
+}
+// xmm0 a phase that just took a full step
+void MaterialPhaseStep(X86Context& ctx, uint8_t*) { ctx.xmm[0].f[0] -= kPhaseStep * (1 - FrameShare()); }
 
 // Blur and films
 
