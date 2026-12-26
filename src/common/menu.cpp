@@ -247,7 +247,7 @@ enum RowId { kDisplayMode, kResolution, kRenderResolution, kMaxFps, kVsync, kFps
              kGyroAiming, kGyroSensitivity, kAimAssist, kGyroAxis, kGyroButton, kGyroButtonMode, kGyroRecenter,
              kGyroCalibrate, kColourBlind, kSensitivityVertical, kAimHorizontal, kAimVertical, kInvertMouseX,
              kControllerVertical, kPadAimHorizontal, kPadAimVertical, kInvertPadX, kTextureReplacement,
-             kTextureDumping, kDumpFormat, kDeadZone, kRenderer };
+             kTextureDumping, kDumpFormat, kDeadZone, kRenderer, kMouseInput };
 
 using rows::Kind;
 using rows::Row;
@@ -289,6 +289,7 @@ constexpr Row kSettingsRows[] = {
 const std::vector<Row>& InputRows() {
     static const std::vector<Row> list = [] {
         std::vector<Row> out = {{Kind::Heading, -1, "MOUSE"},
+                                {Kind::Value, kMouseInput, "MOUSE INPUT"},
                                 {Kind::Value, kSensitivity, "HORIZONTAL SENSITIVITY"},
                                 {Kind::Value, kSensitivityVertical, "VERTICAL SENSITIVITY"},
                                 {Kind::Value, kAimHorizontal, "AIM HORIZONTAL SENSITIVITY"},
@@ -341,6 +342,7 @@ bool* ToggleFlag(Settings& s, int id) {
         case kPauseOnFocusLoss: return &o.pause_on_focus_loss;
         case kInvertMouse: return &o.invert_mouse;
         case kInvertMouseX: return &o.invert_mouse_x;
+        case kMouseInput: return &o.mouse_input;
         case kTextureReplacement: return &s.custom_textures;
         case kTextureDumping: return &s.dump_textures;
         case kInvertPadX: return &o.invert_controller_x;
@@ -709,6 +711,7 @@ void CopyKeyboardValues(game::Options& to, const game::Options& from) {
     to.aim_vertical_sensitivity = from.aim_vertical_sensitivity;
     to.invert_mouse = from.invert_mouse;
     to.invert_mouse_x = from.invert_mouse_x;
+    to.mouse_input = from.mouse_input;
     to.hold_aim = from.hold_aim;
     to.walk_speed = from.walk_speed;
 }
