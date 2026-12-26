@@ -236,13 +236,14 @@ std::string Join(const std::vector<int>& vks, bool labels = false) {
 bool Foreground() { return g_hwnd && GetForegroundWindow() == g_hwnd; }
 bool Active() { return Foreground() && !app::MenuOpen(); }
 bool Wheel(int vk) { return vk == kWheelUp || vk == kWheelDown; }
-bool Down(int vk) {
-    if (Wheel(vk)) return NowMs() - g_wheel_ms[vk == kWheelDown] < kTapMs;
-    return GetAsyncKeyState(LiveVk(vk)) < 0;
-}
 bool Mouse(int vk) {
     bool button = vk == VK_LBUTTON || vk == VK_RBUTTON || vk == VK_MBUTTON || vk == VK_XBUTTON1 || vk == VK_XBUTTON2;
     return button || Wheel(vk);
+}
+bool Down(int vk) {
+    if (Mouse(vk) && !game::Opt().mouse_input) return false;
+    if (Wheel(vk)) return NowMs() - g_wheel_ms[vk == kWheelDown] < kTapMs;
+    return GetAsyncKeyState(LiveVk(vk)) < 0;
 }
 bool Play() { return NowMs() - g_take_ms < kPlayMs; }
 // Delete clears a binding on the options pages: bound to a move key it would move the selection off the row first
@@ -340,7 +341,7 @@ void OnRawInput(void* handle) {
     UINT size = sizeof(ri);
     HRAWINPUT input = static_cast<HRAWINPUT>(handle);
     if (GetRawInputData(input, RID_INPUT, &ri, &size, sizeof(RAWINPUTHEADER)) == UINT(-1)) return;
-    if (ri.header.dwType != RIM_TYPEMOUSE) return;
+    if (ri.header.dwType != RIM_TYPEMOUSE || !game::Opt().mouse_input) return;
     const RAWMOUSE& m = ri.data.mouse;
     int notch = 0;
     if (m.usButtonFlags & RI_MOUSE_WHEEL) notch = SHORT(m.usButtonData) > 0 ? 1 : -1;
@@ -424,7 +425,7 @@ void SetMenu(bool menu) {
 }
 
 bool KeyboardActive() { return g_keyboard; }
-bool CursorShown() { return g_menu && g_keyboard; }
+bool CursorShown() { return g_menu && g_keyboard && game::Opt().mouse_input; }
 
 bool Cursor(float& x, float& y, bool& down) {
     POINT p;

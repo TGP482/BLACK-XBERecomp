@@ -34,6 +34,7 @@ struct Options {
     float aim_vertical_sensitivity = 1.0f;
     bool invert_mouse = false;  // the Y axis
     bool invert_mouse_x = false;
+    bool mouse_input = true;  // off: no mouse in the game, nor the taps a touchscreen sends as one
     bool hold_aim = true;  // scopes too, keyboard and mouse
     uint32_t fov = 70;  // horizontal degrees on a 4:3 frame, 70 is the game's
     uint32_t viewmodel_fov = 70;  // the gun and arms, the same measure
