@@ -300,11 +300,9 @@ static bool SkipPressed() {
 }
 
 // film player: +0 the movie
-constexpr uint32_t kFilmName = 0x84;
 constexpr uint32_t kFilmFlags = 0x198;
 constexpr uint32_t kFilmStop = 0x1B9;
-// The film player, one for every film: a film ends on a press unless the film table marks it as menu background,
-// the logos (LO_) and the film after pressing start (02_) as they begin when intros are skipped
+// The film player, one for every film: a film ends on a press unless the film table marks it as menu background
 void SkipVideo(X86Context&, uint8_t*) {
     bool pressed = SkipPressed();
     uint32_t game_object = R32(kGame);
@@ -314,7 +312,5 @@ void SkipVideo(X86Context&, uint8_t*) {
     bool background = film < kFilms && G<uint8_t>(kFilmTable + film * kFilmEntry + kFilmBehindMenu);
     if (pressed) LOGI("film %u: press in state %X, flags %X", film, state, R32(player + kFilmFlags));
     if (background || state < 2 || state > kFilmPlaying) return;
-    std::string name = ReadCString(player + kFilmName, 8);
-    bool intro = name.rfind("LO_", 0) == 0 || name.rfind("02_", 0) == 0;
-    if (pressed || (game::Opt().skip_intros && intro)) G<uint8_t>(player + kFilmStop) = 1;
+    if (pressed) G<uint8_t>(player + kFilmStop) = 1;
 }

@@ -776,3 +776,14 @@ call = "LoadVolumes"
 [[hook]]
 at = 0x114E68
 call = "SavedVolumes"
+
+# src/game/skip_intros.cpp
+[[hook]]
+at = 0x20F5CA
+call = "SkipToMenu"
+on_true = 0x20F5E7
+
+[[hook]]
+at = 0x11D079
+call = "SkipCredits"
+on_true = 0x11D091

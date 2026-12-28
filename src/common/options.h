@@ -17,7 +17,7 @@ inline constexpr bool kCustomTexturesDefault = false;  // texture replacement, o
 
 struct Options {
     std::string monitor;  // its device name, \\.\DISPLAY2; empty the primary
-    bool skip_intros = false;  // logos at boot and the film after pressing start
+    bool skip_intros = false;  // the boot goes straight to the main menu
     bool fps_counter = false;
     uint32_t fmv_scale = 0;  // 4:3 films on a wider screen: 0 fill it, top and bottom cut; 1 kept 4:3
     uint32_t colour_blind = 0;  // 0 off, 1 protanopia, 2 deuteranopia, 3 tritanopia
