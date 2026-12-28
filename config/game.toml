@@ -767,3 +767,12 @@ call = "StickLook"
 [[hook]]
 at = 0x124624
 call = "MenuAnimations"
+
+# src/game/volumes.cpp
+[[hook]]
+at = 0x1FB34C
+call = "LoadVolumes"
+
+[[hook]]
+at = 0x114E68
+call = "SavedVolumes"
