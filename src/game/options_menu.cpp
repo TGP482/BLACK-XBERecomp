@@ -16,6 +16,7 @@
 #include "core/log.h"
 #include "game/flash.h"
 #include "game/layout.h"
+#include "game/menu_effects.h"
 #include "xdk/hle.h"
 
 using namespace kernel;
@@ -40,6 +41,7 @@ const char* const kCaptions[] = {"RECOMP SETTINGS", "MOUSE AND KEYBOARD", "CONTR
 constexpr int kEntries = int(std::size(kCaptions));
 constexpr int kSlots = 8;
 constexpr int kDepth = 100;
+constexpr int kFlashDepth = 200;  // over the rows
 constexpr int kEscape = 0x1B;
 constexpr int kSettingsMode = 1;  // a page's mode: 0 our buttons, else the caption shown plus one
 constexpr int kPrompts = 2;
@@ -53,12 +55,18 @@ constexpr int kBarScan = 11;
 constexpr float kBarLeft = -5.0f;  // the box's left end and the left tick
 constexpr float kTickGap = 10.0f;  // past the end of the widest value
 constexpr float kNameGap = 12.0f;  // between the widest name and the values
+constexpr float kEdgeGap = 10.0f;  // between the bar's right end and the screen's
 
 // TextAnim's flashes on the stock rows as the page opens, by depth: an 8 wide square scaled 30 about x 112.3
 constexpr int kFlashFirst = 9;
 constexpr int kFlashLast = 21;
 constexpr float kFlashLeft = -7.7f;
 constexpr float kFlashWidth = 240.0f;
+constexpr float kFlashRise = 0.75f;  // over its row
+constexpr int kStockRows = 4;
+constexpr int kFirstFlashFrame = 46;
+constexpr float kLinesRight = 259.15f;  // the tick that runs around the rows, at its furthest right
+constexpr float kHolderX = 319.4f;      // TextAnim on the stage once the page has slid in
 
 // the rows' font, as the name entry's caret measures it
 constexpr uint32_t kFindFont = 0x13CD0;   // stdcall (game object, name): a font
@@ -85,6 +93,7 @@ struct Host {
     const char* last;
     // the rows, from the stock button
     float pitch;
+    float left;                // the stock button on the stage once the page has slid in
     float name_x;
     float value_x;
     float scale;
@@ -100,11 +109,11 @@ struct Host {
 };
 constexpr Host kHosts[] = {
     {"OptionsMenuXbox", "TextAnim", "_level4.Main.TextAnim.ControllerSetup_Text", "Playerprofile_Text", 25.0f,
-     "controllerButton", "Playerprofile", 25.0f, 0.0f, 185.0f, 0.9f, 1.1f, nullptr,
+     "controllerButton", "Playerprofile", 25.0f, 301.1f, 0.0f, 185.0f, 0.9f, 1.1f, nullptr,
      {"ControllerSetup_Text", "SoundSetup_Text", "PictureSetup_Text", "Playerprofile_Text"},
      {1.0f, 245.0f, 445.0f, -5.0f}, {}, {}, 0.0f, true},
     {"PauseMenuOptionXbox", nullptr, "_level4.Main.ToggleCrouch", "ToggleCrouch", 222.0f,
-     "toggleCrouchButton", "musicVolumeButton", 27.0f, 0.0f, 245.0f, 1.0f, 1.0f, "$FE_SELECT",
+     "toggleCrouchButton", "musicVolumeButton", 27.0f, 216.0f, 0.0f, 245.0f, 1.0f, 1.0f, "$FE_SELECT",
      {"ToggleCrouch", "ToggleCrouchOn_Text", "ToggleCrouchOff_Text", "InvertLook", "InvertLookOn_Text",
       "InvertLookOff_Text", "Vibration", "VibrationOn_Text", "VibrationOff_Text", "SFXVolume", "Sound_Volume",
       "MusicVolume", "Music_Volume"},
@@ -133,9 +142,12 @@ struct Page {
     uint32_t prompt[kPrompts] = {};
     uint32_t name[kSlots] = {};
     uint32_t value[kSlots] = {};
+    uint32_t flash[kSlots] = {};  // copies for the rows past the stock ones
     size_t slots = 0;
     size_t top = 0;
-    float value_x = 0;  // the values' column, past the widest name
+    float value_x = 0;      // the values' column, past the widest name
+    float value_width = 0;  // the widest value, at a text scale of 1
+    float scale = 1;        // the rows' text
     std::vector<const Row*> rows;  // null restores the defaults
     int capture = 0;  // a key binding: 1 the keys come up, 2 the next key binds or Escape leaves, 3 they come up again
     size_t bind = 0;  // its row
@@ -194,20 +206,36 @@ void Hide(uint32_t clip) {
     if (flash::IsClip(clip)) W32(clip + flash::kClipFlags, R32(clip + flash::kClipFlags) & ~flash::kClipShown);
 }
 
+// the frame of TextAnim a row shows and flashes at, the rows one after another
+int FlashFrame(size_t row) { return kFirstFlashFrame + int(row) * effects::kFlashStep; }
+
 // ours keep their places from a stock clip, which the page slides and fades in: x, y, then its colours
 void Follow(const Page& p) {
     const Host& h = *p.host;
+    int frame = flash::Frame(R32(p.lead + flash::kClipParent));
+    auto wait = [&h, frame](uint32_t clip, size_t row) {
+        if (clip && h.flashes && frame < FlashFrame(row)) G<float>(clip + flash::kClipColours) = 0.0f;
+    };
     auto follow = [&p](uint32_t clip, float x, float y) {
         if (!clip) return;
         G<float>(clip + flash::kClipX) = G<float>(p.lead + flash::kClipX) + x;
         G<float>(clip + flash::kClipY) = G<float>(p.lead + flash::kClipY) + y;
         std::memcpy(HostPtr(clip + flash::kClipColours), HostPtr(p.lead + flash::kClipColours), flash::kColoursSize);
     };
-    for (int i = 0; i < kEntries; i++) follow(p.entry[i], 0.0f, h.drop + h.pitch * float(i));
+    for (int i = 0; i < kEntries; i++) {
+        follow(p.entry[i], 0.0f, h.drop + h.pitch * float(i));
+        wait(p.entry[i], size_t(kStockRows + i));
+    }
     for (int i = 0; i < kPrompts; i++) follow(p.prompt[i], h.prompt_x[i], h.prompt_y);
     for (int i = 0; i < kSlots; i++) {
         follow(p.name[i], h.name_x, h.pitch * float(i));
         follow(p.value[i], p.value_x, h.pitch * float(i));
+        for (uint32_t clip : {p.name[i], p.value[i]}) {
+            wait(clip, size_t(i));
+            if (!clip) continue;
+            G<float>(clip + flash::kClipScaleX) = p.scale;
+            G<float>(clip + flash::kClipScaleY) = p.scale;
+        }
     }
 }
 
@@ -285,7 +313,7 @@ void Fill(Page& p) {
     p.top = 0;
 }
 
-float ValueColumn(X86Context& ctx, const Page& p);
+void UpdateLayout(X86Context& ctx, Page& p);
 
 // the panel's rows in place of the stock buttons
 bool Rows(X86Context& ctx, uint32_t root, uint32_t holder, uint32_t menu) {
@@ -304,14 +332,10 @@ bool Rows(X86Context& ctx, uint32_t root, uint32_t holder, uint32_t menu) {
         name[3] = 'V';
         p.value[i] = Copy(ctx, holder, h.button, name, kDepth + kSlots + int(i));
         if (!p.name[i] || !p.value[i]) return false;
-        for (uint32_t clip : {p.name[i], p.value[i]}) {
-            G<float>(clip + flash::kClipScaleX) = h.scale;
-            G<float>(clip + flash::kClipScaleY) = h.scale;
-        }
         if (!Show(ctx, kName + int(i), p.name[i]) || !Show(ctx, kValue + int(i), p.value[i])) return false;
     }
     p.first = p.name[0];
-    p.value_x = ValueColumn(ctx, p);
+    UpdateLayout(ctx, p);
     Follow(p);
     CallGuest(ctx, flash::kRunActions, {R32(flash::kPlayer)});
     for (size_t i = 0; i < p.slots; i++) {
@@ -387,28 +411,35 @@ float Measure(uint32_t font, const std::string& text) {
     return G<float>(font + kFontScale) * end;
 }
 
-// the stock column, further right when a focused name would run into it
-float ValueColumn(X86Context& ctx, const Page& p) {
-    const Host& h = *p.host;
-    uint32_t font = CallGuest(ctx, kFindFont, {R32(kGame), kFontName});
-    float widest = 0.0f;
-    for (const Row* row : p.rows) widest = std::max(widest, Measure(font, NameText(row)));
-    float name_end = h.name_x + (kTextLeft + widest * kTextHeight) * h.scale * h.lit;
-    return std::max(h.value_x, name_end + kNameGap);
-}
+float ScreenRight() { return 640.0f + G<float>(kStageX); }
 
-// how far right of the focused name the widest value of the page ends, the label clip scaled as it lights
-float Reach(X86Context& ctx, const Page& p, uint32_t focus) {
+// The values are in the stock column, further right when a focused name would run into it. The text shrinks when the
+// widest row would leave the screen, which is no wider than the 640 stage on a 4:3 output
+void UpdateLayout(X86Context& ctx, Page& p) {
     const Host& h = *p.host;
     uint32_t font = CallGuest(ctx, kFindFont, {R32(kGame), kFontName});
-    uint32_t label = flash::FirstChild(focus);
-    float scale = h.scale * (label ? G<float>(label + flash::kClipScaleX) : 1.0f);
     // capture text left out so the bar keeps its width while a key is bound
     Page shown = p;
     shown.capture = 0;
-    float widest = 0.0f;
-    for (size_t i = 0; i < p.rows.size(); i++) widest = std::max(widest, Measure(font, ValueText(shown, i)));
-    return p.value_x - h.name_x + (kTextLeft + widest * kTextHeight) * scale + kTickGap;
+    float name = 0.0f;
+    float value = 0.0f;
+    for (size_t i = 0; i < p.rows.size(); i++) {
+        name = std::max(name, Measure(font, NameText(p.rows[i])));
+        value = std::max(value, Measure(font, ValueText(shown, i)));
+    }
+    p.value_width = kTextLeft + value * kTextHeight;
+    float lit = h.scale * h.lit;
+    float name_end = (kTextLeft + name * kTextHeight) * lit;
+    float value_end = p.value_width * lit;
+    float room = ScreenRight() - kEdgeGap - kTickGap - h.left - h.name_x;
+    float fit = std::min({1.0f, room / (h.value_x + value_end), (room - kNameGap) / (name_end + value_end)});
+    p.scale = h.scale * fit;
+    p.value_x = h.name_x + std::max(h.value_x * fit, name_end * fit + kNameGap);
+}
+
+// how far right of the names the bar ends, the label clips scaled by lit
+float Reach(const Page& p, float lit) {
+    return p.value_x - p.host->name_x + p.value_width * p.scale * lit + kTickGap;
 }
 
 // the bar on the focused row reaches right, past the values, its ends and line as stock
@@ -432,13 +463,54 @@ void StretchBar(X86Context& ctx, const Page& p, uint32_t root, float right) {
     }
 }
 
-// the flashes reach as far past the stock bar as the bar does, their left ends kept
+// the stock row a flash of TextAnim is on; the second row's are four
+size_t FlashRow(int depth) {
+    if (depth == kFlashFirst) return 0;
+    if (depth == kFlashLast) return 3;
+    return depth == 19 ? 2 : 1;
+}
+
+// a flash for each row past the stock ones, as it shows
+void AddFlashes(X86Context& ctx, uint32_t holder) {
+    Page& p = g_page;
+    int frame = flash::Frame(holder);
+    size_t count = p.mode ? p.slots : size_t(kStockRows + kEntries);
+    for (size_t row = kStockRows; row < count; row++) {
+        int late = frame - FlashFrame(row);
+        size_t i = row - kStockRows;
+        if (late < 0 || late >= effects::kFlashWindow || p.flash[i]) continue;
+        char name[16];
+        std::snprintf(name, sizeof(name), "RC_F%d", int(i));
+        uint32_t clip = p.mode ? p.name[row] : p.entry[i];
+        float y = G<float>(clip + flash::kClipY) - kFlashRise;
+        p.flash[i] = effects::CopyFlash(ctx, holder, flash::ChildAt(holder, kFlashLast), name, kFlashDepth + int(i), y);
+    }
+}
+
+// the lines around the buttons end under the last one, and go as far past the stock bar as the bar does
+void SetLines(const Page& p) {
+    effects::Path path;
+    path.page = p.host->page;
+    uint32_t last = p.mode ? p.name[p.slots - 1] : p.entry[kEntries - 1];
+    path.bottom = G<float>(last + flash::kClipY) + effects::kLinesDrop;
+    path.mirrored = p.mode != 0;
+    if (p.mode) {
+        float room = ScreenRight() - kEdgeGap - kHolderX - kLinesRight;
+        path.wider = std::max(0.0f, std::min(Reach(p, p.host->lit) - p.host->bar.tick, room));
+    }
+    effects::SetPath(path);
+}
+
+// the flashes reach as far past the stock bar as the bar does, their left ends kept; none past the last row
 void StretchFlashes(const Page& p, uint32_t holder, float right) {
     float scale = 1.0f + (right - p.host->bar.tick) / kFlashWidth;
     int left = 256;
     for (uint32_t part = flash::FirstChild(holder); part && left; part = R32(part + flash::kClipNext), left--) {
         int depth = flash::Depth(part);
-        if (depth < kFlashFirst || depth > kFlashLast) continue;
+        bool stock = depth >= kFlashFirst && depth <= kFlashLast;
+        bool ours = std::find(std::begin(p.flash), std::end(p.flash), part) != std::end(p.flash);
+        if (!stock && !ours) continue;
+        if (stock && FlashRow(depth) >= p.slots) Hide(part);
         float& x = G<float>(part + flash::kClipX);
         float& now = G<float>(part + flash::kClipScaleX);
         x += (now - scale) * kFlashLeft;
@@ -604,7 +676,12 @@ void Tick(X86Context& ctx, uint32_t ui) {
         if (!leaving) Build(ctx, *host, root, holder, menu);
         return;
     }
+    if (p.mode) UpdateLayout(ctx, p);
     Follow(p);
+    if (host->flashes) {
+        AddFlashes(ctx, holder);
+        SetLines(p);
+    }
     if (going == 1) p = {};
     if (leaving) return;
     uint32_t id = InputTaken(ui) ? R32(ui + kMenuInput) : 0;
@@ -625,7 +702,8 @@ void Tick(X86Context& ctx, uint32_t ui) {
     }
     UpdateTexts(p);
     if (slot >= p.slots) return;
-    float right = std::max(p.host->bar.tick, Reach(ctx, p, focus));
+    uint32_t label = flash::FirstChild(focus);
+    float right = std::max(p.host->bar.tick, Reach(p, label ? G<float>(label + flash::kClipScaleX) : 1.0f));
     StretchBar(ctx, p, root, right);
     if (p.host->flashes) StretchFlashes(p, holder, right);
 }

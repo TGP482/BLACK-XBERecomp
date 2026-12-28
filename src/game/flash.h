@@ -37,7 +37,7 @@ constexpr uint32_t kClipScaleX = kClipMatrix;  // the matrix's a
 constexpr uint32_t kClipScaleY = 0x18;         // its d
 constexpr uint32_t kClipX = 0x1C;
 constexpr uint32_t kClipY = 0x20;
-constexpr uint32_t kClipColours = 0x24;
+constexpr uint32_t kClipColours = 0x24;  // the first its alpha
 constexpr uint32_t kColoursSize = 0x20;
 constexpr uint32_t kClipParent = 0x44;
 constexpr uint32_t kClipData = 0x48;
@@ -122,6 +122,19 @@ inline uint32_t FirstChild(uint32_t clip) {
     uint32_t list = data && data != kNoData ? kernel::R32(data + kDataChildren) : 0;
     uint32_t head = list ? kernel::R32(list) : 0;
     return head ? kernel::R32(head + kClipNext) : 0;
+}
+
+// a sprite's child at a depth
+inline uint32_t ChildAt(uint32_t clip, int depth) {
+    int left = 256;
+    for (uint32_t child = FirstChild(clip); child && left; child = kernel::R32(child + kClipNext), left--)
+        if (Depth(child) == depth) return child;
+    return 0;
+}
+
+// a sprite's frame, the first 0
+inline int Frame(uint32_t clip) {
+    return Type(clip) == kSprite ? int(kernel::R32(kernel::R32(clip + kClipData) + kDataFrame)) : 0;
 }
 
 // the script: calls into it and its members set from here

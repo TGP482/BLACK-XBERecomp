@@ -18,6 +18,7 @@
 #include "core/log.h"
 #include "game/flash.h"
 #include "game/layout.h"
+#include "game/menu_effects.h"
 #include "xdk/hle.h"
 
 using namespace kernel;
@@ -41,6 +42,8 @@ constexpr char kConfirmPage[] = "ConfirmWarning";
 constexpr char kQuitText[] = "$FE_QUIT";
 constexpr char kButtonName[] = "QuitButton";
 constexpr char kButtonDepth[] = "100";
+constexpr char kFlashName[] = "QuitFlash";
+constexpr int kFlashDepth = 101;
 constexpr float kPitch = 25.0f;  // between the stock buttons
 
 struct TitleMenu {
@@ -48,11 +51,13 @@ struct TitleMenu {
     const char* last_clip;  // in Main.TextAnim, ours goes under it
     const char* first;      // the ring's first and last button objects
     const char* last;
+    int flash;    // the last button's flash in Main.TextAnim, its depth and the frame it plays from
+    int flash_frame;
 };
 // as the game loads them (0x1F8BF2, 0x1F8C04); longest name first, they are compared by prefix
 constexpr TitleMenu kTitleMenus[] = {
-    {"blacktitlemenu2", "options_text", "startButton", "optionsButton"},
-    {"blacktitlemenu", "operatorprofile_text", "continueButton", "profileButton"},
+    {"blacktitlemenu2", "options_text", "startButton", "optionsButton", 7, 46},
+    {"blacktitlemenu", "operatorprofile_text", "continueButton", "profileButton", 11, 49},
 };
 
 // FEAudio's id for each PAudio id, by the clip that plays it: Select, Open, Error, Change, Close, Back
@@ -129,6 +134,16 @@ const char* AddButton(X86Context& ctx, const TitleMenu& title, uint32_t root, ui
     return JoinRing(ctx, title, root, button) ? nullptr : "ring";
 }
 
+// it shows and flashes after the last stock button, and the lines around the buttons take it in
+void PlayEffects(X86Context& ctx, const char* page, const TitleMenu& title, uint32_t holder, uint32_t button) {
+    float y = G<float>(button + flash::kClipY);
+    effects::SetPath({page, y + effects::kLinesDrop});
+    int late = flash::Frame(holder) - title.flash_frame - effects::kFlashStep;
+    if (late < 0) G<float>(button + flash::kClipColours) = 0.0f;
+    if (late < 0 || late >= effects::kFlashWindow || Member(ctx, holder, kFlashName)) return;
+    effects::CopyFlash(ctx, holder, flash::ChildAt(holder, title.flash), kFlashName, kFlashDepth, y);
+}
+
 void ReportOnce(const char* page, const char* what) {
     if (g_reported) return;
     g_reported = true;
@@ -142,6 +157,7 @@ void UpdateButton(X86Context& ctx, uint32_t ui, const TitleMenu& title, uint32_t
     if (!flash::IsClip(lead)) return;
     if (uint32_t button = Member(ctx, holder, kButtonName)) {
         Follow(button, lead);
+        PlayEffects(ctx, static_cast<const char*>(HostPtr(ui + kPageName)), title, holder, button);
         return;
     }
     if (R32(ui + kPageLeaving) || R32(ui + kPageAsked) == 1) return;

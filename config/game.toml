@@ -787,3 +787,8 @@ on_true = 0x20F5E7
 at = 0x11D079
 call = "SkipCredits"
 on_true = 0x11D091
+
+# src/game/menu_effects.cpp, after the Flash player's tick
+[[hook]]
+at = 0x12462A
+call = "MenuLines"
