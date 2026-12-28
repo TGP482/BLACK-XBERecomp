@@ -2,6 +2,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "common/options.h"
+#include "game/gun.h"
 #include "game/layout.h"
 #include "xdk/hle.h"
 
@@ -70,7 +72,7 @@ void SprintInput(X86Context& ctx, uint8_t*) {
     uint32_t weapon = R32(R32(c + kControllerPlayer) + kPlayerWeapon);
     bool busy = G<uint8_t>(c + kControllerCrouch) || G<uint8_t>(c + kControllerFire) ||
                 G<uint8_t>(c + kControllerAim) || !weapon || R32(weapon + kWeaponState);
-    bool able = !busy && G<float>(ctx.ebp + 8) >= kForward;
+    bool able = game::Opt().sprint && !busy && G<float>(ctx.ebp + 8) >= kForward;
     bool held = G<float>(R32(R32(c + kControllerPad) + kPadInputs) + kInputBlack) > 0.1f;
     if (!held) g_released = true;
     if (g_sprinting) {
@@ -87,15 +89,6 @@ void SprintInput(X86Context& ctx, uint8_t*) {
     ctx.xmm[0].f[0] = speed;
     G<float>(ctx.esp + 0x10) = speed;
     G<float>(ctx.esp + 0xC) = speed * kSideways;
-}
-
-static void Turn(float& a, float& b, float degrees) {
-    float angle = degrees * 3.14159265f / 180.0f;
-    float s = std::sin(angle);
-    float c = std::cos(angle);
-    float old = a;
-    a = old * c - b * s;
-    b = old * s + b * c;
 }
 
 static void UpdateSprint(float dt) {

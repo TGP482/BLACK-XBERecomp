@@ -1,0 +1,19 @@
+#pragma once
+// The first person gun, as sprint.cpp and sights.cpp move it
+#include <cmath>
+
+// turns from a towards b
+inline void Turn(float& a, float& b, float degrees) {
+    float angle = degrees * 3.14159265f / 180.0f;
+    float s = std::sin(angle);
+    float c = std::cos(angle);
+    float old = a;
+    a = old * c - b * s;
+    b = old * s + b * c;
+}
+
+namespace sights {
+float Raised();                  // 0 the gun is at the hip, 1 at the eye
+void RaisePoint(float* point);   // a point in the world goes along with the gun
+void SwapGun();                  // the player's gun matrix and the one it has at the hip trade places
+}

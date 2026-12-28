@@ -793,6 +793,19 @@ on_true = 0x11D091
 at = 0x12462A
 call = "MenuLines"
 
+# src/game/sights.cpp
+[[hook]]
+at = 0x1E6757
+call = "RaiseGun"
+
+[[hook]]
+at = 0x139F37
+call = "FadeCrosshair"
+
+[[hook]]
+at = 0x1CC539
+call = "AimSpeed"
+
 # src/game/sprint.cpp
 [[hook]]
 at = 0x1CC539

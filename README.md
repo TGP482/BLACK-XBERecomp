@@ -48,7 +48,8 @@ This port was created using the [Xbox XBE Recomp](https://github.com/TGP482/Xbox
 - **Gyro Aiming** - Adds gyro aiming for controllers with motion sensors, such as the DualSense, DualShock 4 and Switch Pro Controller, with adjustable sensitivity. Works together with the right stick.
 
 ### Gameplay
-- **Sprint** - Adds a sprinting mechaninic to the game, off by default.
+- **Sprint** - Adds a sprinting mechanic to the game, off by default.
+- **Aim Down Sights** - Raises the gun to the eye when aiming, off by default.
 
 ### General
 - **Skip Intro** - Skips the intro logos.

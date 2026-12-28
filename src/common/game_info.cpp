@@ -17,6 +17,7 @@
 #include "app/panel.h"
 #include "audio/audio.h"
 #include "common/menu.h"
+#include "common/menu_font.h"
 #include "common/monitor.h"
 #include "common/mouse_keyboard.h"
 #include "common/options.h"
@@ -284,6 +285,8 @@ const app::GameInfo app::kGame = {
                 {"gyro_button", nullptr, &game::Opt().gyro.button},
                 {"gyro_button_mode", nullptr, &game::Opt().gyro.button_mode},
                 {"gyro_recenter_button", nullptr, &game::Opt().gyro.recenter_button},
+                {"sprint", &game::Opt().sprint, nullptr},
+                {"aim_down_sights", &game::Opt().aim_down_sights, nullptr},
                 {"menu_animations", &game::Opt().menu_animations, nullptr}},
     .load = game::Load,
     .save = game::Save,
@@ -294,4 +297,5 @@ const app::GameInfo app::kGame = {
     .ui = app::DrawUi,
     .pad = game::Pad,
     .rumble = game::Rumble,
+    .picture_font = game::MenuFont,
 };

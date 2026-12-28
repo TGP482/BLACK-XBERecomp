@@ -8,6 +8,7 @@
 #include "common/mouse_keyboard.h"
 #include "common/options.h"
 #include "core/input.h"
+#include "game/gun.h"
 #include "game/layout.h"
 #include "xdk/d3d8.h"
 #include "xdk/hle.h"
@@ -149,12 +150,12 @@ void LodTangent(X86Context& ctx, uint8_t*) {
 constexpr float kNearPlane = 0.08f;  // every camera's, set once at renderer init
 
 // The list of the first person models, gun, arms and muzzle mesh: drawn at the viewmodel setting.
-// Wider than the game's 70 it shows parts nearer than the near plane, which are kept
+// Wider than the game's 70 or raised to the eye it shows parts nearer than the near plane, which are kept
 X86_EXTERN_FUNC(__imp__sub_00176F60);
 X86_FUNC(sub_00176F60) {
     bool list = ctx.esi == R32(kDisplay) + kDisplayDrawLists + kGunDrawList * kDrawListSize;
     bool scale = list && g_gun != 1;
-    bool keep_near = list && game::Opt().viewmodel_fov > kGameFov;
+    bool keep_near = list && (game::Opt().viewmodel_fov > kGameFov || sights::Raised() > 0);
     if (scale) d3d::ViewScale(g_gun);
     if (keep_near) d3d::NearDepth(kNearPlane);
     __imp__sub_00176F60(ctx, base);
@@ -205,23 +206,29 @@ constexpr uint32_t kShotWeapon = 4;
 void TracerStart(X86Context& ctx, uint8_t*) {
     uint32_t shot = R32(ctx.esi + kBulletShot);
     uint32_t weapon = shot ? R32(shot + kShotWeapon) : 0;
-    if (g_gun == 1 || !weapon || R32(weapon + kWeaponOwner) != Player()) return;
+    if (!weapon || R32(weapon + kWeaponOwner) != Player()) return;
     static uint32_t copy = mem::AllocSystem(16, 16);
     std::memcpy(HostPtr(copy), HostPtr(ctx.eax), 16);
     ctx.eax = copy;
+    if (sights::Raised() > 0) sights::RaisePoint(&G<float>(copy));
     OnGun(copy, true);
 }
 
 constexpr uint32_t kFromTracerA = 0x1DBAAB;  // return addresses of the two tracers
 constexpr uint32_t kFromTracerB = 0x1DC4D4;
 
-// The player's muzzle matrix: moved for the two tracers that start from it
+// The player's muzzle matrix: moved for the two tracers that start from it. All else, bullets too, gets the one at
+// the hip
 X86_EXTERN_FUNC(__imp__sub_001D2860);
 X86_FUNC(sub_001D2860) {
     uint32_t from = R32(ctx.esp);
     uint32_t out = R32(ctx.esp + 4);
+    bool tracer = from == kFromTracerA || from == kFromTracerB;
+    bool hip = !tracer && ctx.ecx == Player() && sights::Raised() > 0;
+    if (hip) sights::SwapGun();
     __imp__sub_001D2860(ctx, base);
-    if (g_gun != 1 && (from == kFromTracerA || from == kFromTracerB)) OnGun(out + kMatrixPosition, true);
+    if (hip) sights::SwapGun();
+    if (g_gun != 1 && tracer) OnGun(out + kMatrixPosition, true);
 }
 
 // LOD and draw distances reach this many times farther: each compare sees a distance that much shorter or a

@@ -141,7 +141,7 @@ enum RowId { kDisplayMode, kResolution, kRenderResolution, kMaxFps, kVsync, kFps
              kGyroAiming, kGyroSensitivity, kAimAssist, kGyroAxis, kGyroButton, kGyroButtonMode, kGyroRecenter,
              kGyroCalibrate, kColourBlind, kSensitivityVertical, kAimHorizontal, kAimVertical, kInvertMouseX,
              kControllerVertical, kPadAimHorizontal, kPadAimVertical, kInvertPadX, kTextureReplacement,
-             kTextureDumping, kDumpFormat, kDeadZone, kRenderer };
+             kTextureDumping, kDumpFormat, kDeadZone, kRenderer, kSprint, kAimDownSights };
 
 using rows::Kind;
 using rows::Row;
@@ -168,6 +168,9 @@ constexpr Row kSettingsRows[] = {
     {Kind::Value, kAniso, "ANISOTROPIC FILTERING"},
     {Kind::Value, kDrawDistance, "DRAW DISTANCE"},
     {Kind::Value, kReloadBlur, "RELOAD BLUR"},
+    {Kind::Heading, -1, "GAMEPLAY"},
+    {Kind::Value, kSprint, "SPRINT"},
+    {Kind::Value, kAimDownSights, "AIM DOWN SIGHTS"},
     {Kind::Heading, -1, "GENERAL"},
     {Kind::Value, kSkipIntros, "SKIP INTROS"},
     {Kind::Value, kMenuAnimations, "MENU ANIMATIONS"},
@@ -230,6 +233,8 @@ bool* ToggleFlag(Settings& s, int id) {
         case kHdrOutput: return &o.hdr_output;
         case kReloadBlur: return &o.reload_blur;
         case kSmaa: return &o.smaa;
+        case kSprint: return &o.sprint;
+        case kAimDownSights: return &o.aim_down_sights;
         case kSkipIntros: return &o.skip_intros;
         case kMenuAnimations: return &o.menu_animations;
         case kPauseOnFocusLoss: return &o.pause_on_focus_loss;
