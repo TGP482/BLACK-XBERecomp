@@ -44,8 +44,8 @@ struct Options {
     bool pause_on_focus_loss = true;  // the game and its sound stop while the window is in the background
     bool aim_assist = true;  // the game's pull to targets on a controller, never on the keyboard and mouse
     bool controller_hold_aim = false;  // scopes too; off is the game's own, held to aim and scopes toggled
-    float controller_sensitivity = 1.0f;  // horizontal, times the game's right stick look speeds
-    float controller_vertical_sensitivity = 1.0f;
+    float controller_sensitivity = 1.0f;  // horizontal, times the game's right stick look speed across
+    float controller_vertical_sensitivity = 1.0f;  // times the same speed
     float controller_aim_horizontal_sensitivity = 1.0f;  // while the view is zoomed in, in place of the stick's
     float controller_aim_vertical_sensitivity = 1.0f;
     bool invert_controller_x = false;  // the Y axis is the game's own invert look

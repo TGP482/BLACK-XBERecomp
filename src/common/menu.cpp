@@ -564,7 +564,7 @@ bool StepGraphicsRow(int id, int step, Settings& s, char (&text)[64]) {
     }
 }
 
-// 0.1 to 20.0 in steps of 0.1, shown as five times the stored value so the game's own reads 5.0
+// 0.1 to 20.0 in steps of 0.1, shown as five times the stored value so the game's own turn across reads 5.0
 void StepSensitivity(float& value, int step, char (&text)[64]) {
     int shown = std::clamp(int(std::lround(value * 50.0f)), 1, 200);
     if (step) {

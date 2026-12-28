@@ -96,7 +96,9 @@ void StickLook(X86Context& ctx, uint8_t*) {
     const game::Options& o = game::Opt();
     bool zoomed = Zoomed(ctx);
     ctx.xmm[3].f[0] *= zoomed ? o.controller_aim_horizontal_sensitivity : o.controller_sensitivity;
-    ctx.xmm[0].f[0] *= zoomed ? o.controller_aim_vertical_sensitivity : o.controller_vertical_sensitivity;
+    float vertical = zoomed ? o.controller_aim_vertical_sensitivity : o.controller_vertical_sensitivity;
+    // the game turns the view 25 degrees a second up and down and 80 across: both at the faster one
+    ctx.xmm[0].f[0] *= vertical * G<float>(ctx.esi + kControllerYawSpeed) / G<float>(ctx.esi + kControllerPitchSpeed);
 }
 
 // the game drops the aim of a weapon whose zoom is 1 each frame (0x1BB143)
