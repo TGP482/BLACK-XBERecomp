@@ -13,9 +13,14 @@ constexpr uint32_t kGameFrameTime = 0x2F3A38;
 constexpr uint32_t kGame = 0x2D45F0;
 constexpr uint32_t kGameState = 0x21070;
 constexpr uint32_t kGameClockStep = 0x2013C;  // float: its clock's step
+constexpr uint32_t kGameUnit = 0x2020D;       // byte: the part of the mission it starts from
 constexpr uint32_t kFrontEnd = 0x20220;
 constexpr uint32_t kFilmPlayer = 0x4C;      // in the front end
 constexpr uint32_t kCurrentFilm = 0x2042C;  // the front end's +0x20C
+
+// the mission's last checkpoint
+constexpr uint32_t kHasCheckpoint = 0x2F3BF8;   // byte
+constexpr uint32_t kCheckpointUnit = 0x2A7EDC;  // the unit after it
 
 // film player: +0 the movie
 constexpr uint32_t kFilmState = 0x1A8;

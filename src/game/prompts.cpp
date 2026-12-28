@@ -18,6 +18,7 @@ using namespace kernel;
 
 namespace game {
 uint32_t OptionsText(uint32_t id);  // options_menu.cpp
+uint32_t CheckpointText(uint32_t id);  // load_checkpoint.cpp
 uint32_t SaveName(uint32_t id);  // profile_messages.cpp
 bool Translated();  // language.cpp
 }
@@ -120,6 +121,10 @@ X86_FUNC(sub_001F3A80) {
     uint32_t id = R32(ctx.esp + 4);
     __imp__sub_001F3A80(ctx, base);
     if (uint32_t text = game::OptionsText(id)) {
+        ctx.eax = text;
+        return;
+    }
+    if (uint32_t text = game::CheckpointText(id)) {
         ctx.eax = text;
         return;
     }

@@ -507,6 +507,39 @@ X86_FUNC(sub_00155960) {
     world_time = game_time = 0;
 }
 
+// an engine sound, both are bytes
+constexpr uint32_t kSoundPause = 0x2C;  // 1 fades out, 2 is paused, 3 fades back in, 0 plays on
+constexpr uint32_t kSoundPauseStep = 0x2D;
+
+// A pause fades a sound by a fifth of its volume a frame. Between the game's frames it stays where the last step left it
+static std::unordered_map<uint32_t, float> g_pause_levels;
+static bool PauseWaits(uint32_t sound) { return !g_game_tick && G<uint8_t>(sound + kSoundPauseStep); }
+
+// the step of a sound with a voice of its own, esi. Its level goes back in xmm0
+X86_EXTERN_FUNC(__imp__sub_000B99E0);
+X86_FUNC(sub_000B99E0) {
+    uint32_t sound = ctx.esi;
+    float& level = g_pause_levels[sound];
+    if (PauseWaits(sound)) {
+        ctx.xmm[0].f[0] = level;
+        return Return(ctx, ctx.eax, 0);
+    }
+    __imp__sub_000B99E0(ctx, base);
+    level = G<uint8_t>(sound + kSoundPause) ? ctx.xmm[0].f[0] : 1;
+}
+
+// the step of a sound that shares its voice with others, ecx. Its level goes back on the FPU stack
+X86_EXTERN_FUNC(__imp__sub_000B7A70);
+X86_FUNC(sub_000B7A70) {
+    float& level = g_pause_levels[ctx.ecx];
+    if (PauseWaits(ctx.ecx)) {
+        x87_push(ctx, level);
+        return Return(ctx, ctx.eax, 0);
+    }
+    __imp__sub_000B7A70(ctx, base);
+    level = float(X87_ST(0));
+}
+
 // Materials
 
 constexpr uint32_t kMaterialSpeed = 0x20;

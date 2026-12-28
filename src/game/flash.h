@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <map>
 #include <string>
@@ -195,6 +196,19 @@ inline uint32_t Method(X86Context& ctx, uint32_t object, const char* name) {
         if (uint32_t found = Find(Members(ctx, object), name)) return found;
     }
     return 0;
+}
+
+// a copy of a stock clip beside it, stopped
+inline uint32_t Copy(X86Context& ctx, uint32_t holder, const char* from, const char* name, int depth) {
+    char number[12];
+    std::snprintf(number, sizeof(number), "%d", depth);
+    ctx.eax = Text(from);
+    kernel::CallGuest(ctx, kCall, {Text("duplicateMovieClip"), 0, 2, Text(name), Text(number)});
+    uint32_t clip = Member(ctx, holder, name);
+    if (Type(clip) != kSprite) return 0;
+    uint32_t data = kernel::R32(clip + kClipData);
+    kernel::W32(data + kDataFlags, kernel::R32(data + kDataFlags) & ~kDataPlaying);
+    return clip;
 }
 
 // a clip the page's script takes for one of its button objects, such as like

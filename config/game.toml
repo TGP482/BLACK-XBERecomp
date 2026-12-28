@@ -829,3 +829,17 @@ call = "SprintInput"
 [[hook]]
 at = 0x1E6757
 call = "SprintGun"
+
+# src/game/load_checkpoint.cpp
+[[hook]]
+at = 0x124374
+call = "CheckpointButton"
+
+[[hook]]
+at = 0x12462A
+call = "CheckpointRows"
+
+[[hook]]
+at = 0x1242FD
+call = "StartFromCheckpoint"
+on_true = 0x12431A

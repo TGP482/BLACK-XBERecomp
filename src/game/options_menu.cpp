@@ -23,6 +23,7 @@ using namespace kernel;
 using namespace layout;
 using app::rows::Row;
 using flash::Button;
+using flash::Copy;
 using flash::Find;
 using flash::FindField;
 using flash::Focus;
@@ -187,19 +188,6 @@ void Write(Field& f, const std::string& text) {
     std::snprintf(shown, kFieldSize, "%s", text.c_str());
     // made again at the next draw
     W32(f.data + flash::kFieldFlags, (R32(f.data + flash::kFieldFlags) & ~1u) | 0x204);
-}
-
-// a copy of a stock clip beside it, stopped
-uint32_t Copy(X86Context& ctx, uint32_t holder, const char* from, const char* name, int depth) {
-    char number[12];
-    std::snprintf(number, sizeof(number), "%d", depth);
-    ctx.eax = Text(from);
-    CallGuest(ctx, flash::kCall, {Text("duplicateMovieClip"), 0, 2, Text(name), Text(number)});
-    uint32_t clip = Member(ctx, holder, name);
-    if (flash::Type(clip) != flash::kSprite) return 0;
-    uint32_t data = R32(clip + flash::kClipData);
-    W32(data + flash::kDataFlags, R32(data + flash::kDataFlags) & ~flash::kDataPlaying);
-    return clip;
 }
 
 void Hide(uint32_t clip) {
