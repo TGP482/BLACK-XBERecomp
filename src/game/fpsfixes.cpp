@@ -1,5 +1,6 @@
 // Everything the game does by a fixed amount a frame, made to run at the speed of its own frame rate at any other
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <string>
@@ -7,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "game/flash.h"
 #include "game/layout.h"
 #include "xdk/dsound.h"
 #include "xdk/hle.h"
@@ -70,17 +72,119 @@ X86_FUNC(sub_000BE3F0) {
 X86_FUNC(sub_001F9130) { Return(ctx, ctx.eax, 1); }
 
 // The Flash menus and HUD tick in whole milliseconds, 33 a frame: the real frame's share, the part of one carried over
+static float g_menu_carry;
 void MenuTick(X86Context& ctx, uint8_t*) {
     using clock = std::chrono::steady_clock;
     static clock::time_point last;
-    static float carry;
     float frame = G<float>(kGameFrameTime);
     auto now = clock::now();
     float share = std::min(std::chrono::duration<float>(now - last).count() / frame, 1.0f);
-    carry += share * std::floor(frame * 1000);
+    g_menu_carry += share * std::floor(frame * 1000);
     last = now;
-    ctx.eax = uint32_t(carry);
-    carry -= float(ctx.eax);
+    ctx.eax = uint32_t(g_menu_carry);
+    g_menu_carry -= float(ctx.eax);
+}
+
+// The Flash player moves its clips 30 times a second. They are drawn on their way from where they were before the
+// last step to where it put them, and put back after the draw: the scripts never see it
+using ClipLook = std::array<float, 14>;  // the matrix, x and y, then the colours
+constexpr int kLookX = 4;
+constexpr int kLookAlpha = 6;
+
+struct FlashClip {
+    uint32_t character;
+    uint32_t depth;
+    int parent_frame;
+    ClipLook before;
+    ClipLook after;
+    bool moves;  // from before to after
+};
+static std::unordered_map<uint32_t, FlashClip> g_flash_clips;
+static int g_flash_draws;  // since the last step
+
+static ClipLook& Look(uint32_t clip) { return *static_cast<ClipLook*>(HostPtr(clip + flash::kClipMatrix)); }
+
+static uint32_t Character(uint32_t clip) {
+    uint32_t data = R32(clip + flash::kClipData);
+    return data && data != flash::kNoData ? R32(data + flash::kDataCharacter) : 0;
+}
+
+// the clips on screen, from this one on
+template <typename Visit>
+static void EachClip(uint32_t clip, int parent_frame, const Visit& visit) {
+    for (; clip; clip = R32(clip + flash::kClipNext)) {
+        if (!flash::IsClip(clip) || !(R32(clip + flash::kClipFlags) & flash::kClipShown)) continue;
+        visit(clip, parent_frame);
+        EachClip(flash::FirstChild(clip), flash::Frame(clip), visit);
+    }
+}
+
+// as the player is about to step a frame
+void FlashStep(X86Context&, uint8_t*) {
+    g_flash_clips.clear();
+    EachClip(flash::FirstMovie(), 0, [](uint32_t clip, int parent_frame) {
+        uint32_t depth = R32(clip + flash::kClipDepth);
+        g_flash_clips[clip] = {Character(clip), depth, parent_frame, Look(clip), {}, false};
+    });
+    g_flash_draws = 0;
+}
+
+// two of the matrix's numbers are an axis: one that turns keeps its length
+static void BlendAxis(const float* from, const float* to, float share, float* axis) {
+    float length = std::lerp(std::hypot(from[0], from[1]), std::hypot(to[0], to[1]), share);
+    float x = std::lerp(from[0], to[0], share);
+    float y = std::lerp(from[1], to[1], share);
+    float short_length = std::hypot(x, y);
+    float grow = short_length > 0 ? length / short_length : 0;
+    axis[0] = x * grow;
+    axis[1] = y * grow;
+}
+
+static ClipLook BlendLook(const ClipLook& from, const ClipLook& to, float share) {
+    ClipLook look = to;
+    for (size_t i = kLookAlpha; i < look.size(); i++) look[i] = std::lerp(from[i], to[i], share);
+    if (from[kLookAlpha] <= 0) return look;  // it was moved while it was hidden
+    BlendAxis(&from[0], &to[0], share, &look[0]);
+    BlendAxis(&from[2], &to[2], share, &look[2]);
+    for (int i = kLookX; i < kLookAlpha; i++) look[i] = std::lerp(from[i], to[i], share);
+    return look;
+}
+
+// the same clip, on a timeline that went on by a frame or stands still: a jump to another frame shows at once
+static bool Moves(const FlashClip& was, uint32_t clip, int parent_frame) {
+    int frames = parent_frame - was.parent_frame;
+    return was.character == Character(clip) && was.depth == R32(clip + flash::kClipDepth) &&
+           (frames == 0 || frames == 1);
+}
+
+// the front end's draw of its Flash movies
+X86_EXTERN_FUNC(__imp__sub_00121E60);
+X86_FUNC(sub_00121E60) {
+    static std::vector<std::pair<uint32_t, ClipLook>> moved;
+    moved.clear();
+    uint32_t movie = R32(flash::kPlayerReady) == 1 ? flash::FirstMovie() : 0;
+    if (movie && !g_flash_clips.empty()) {
+        float ms = float(R32(R32(movie + flash::kClipData) + flash::kDataTime)) + g_menu_carry;
+        float share = std::min(ms / float(std::max(flash::FrameMs(movie), 1u)), 1.0f);
+        EachClip(movie, 0, [share](uint32_t clip, int parent_frame) {
+            auto found = g_flash_clips.find(clip);
+            if (found == g_flash_clips.end()) return;
+            FlashClip& was = found->second;
+            ClipLook& look = Look(clip);
+            // our own menu rows follow the stock ones a frame late, in time for the second draw
+            if (g_flash_draws < 2) {
+                was.after = look;
+                was.moves = Moves(was, clip, parent_frame) && was.before != was.after;
+            }
+            // one a script moved since the step stays where it is
+            if (!was.moves || look != was.after) return;
+            moved.emplace_back(clip, look);
+            look = BlendLook(was.before, was.after, share);
+        });
+    }
+    g_flash_draws++;
+    __imp__sub_00121E60(ctx, base);
+    for (const auto& [clip, look] : moved) Look(clip) = look;
 }
 
 // Weapons

@@ -54,6 +54,7 @@ constexpr uint32_t kDataFrame = 0x18;
 constexpr uint32_t kDataFlags = 0x1C;
 constexpr uint32_t kDataPlaying = 0x2000000;
 constexpr uint32_t kDataChildren = 0x24;
+constexpr uint32_t kDataTime = 0x30;  // a movie's, the ms since its last frame
 constexpr uint32_t kNoData = 0xBAADF00D;
 
 // a text field's data
@@ -114,6 +115,21 @@ inline uint32_t Level(int level) {
     for (uint32_t clip = movies ? kernel::R32(movies) : 0; clip; clip = kernel::R32(clip + kClipNext))
         if (Depth(clip) == level) return Type(clip) == kMovie ? clip : 0;
     return 0;
+}
+
+// the player's first movie, the one it takes its frame time from (0x11065F)
+inline uint32_t FirstMovie() {
+    uint32_t player = kernel::R32(kPlayer);
+    uint32_t movies = player ? kernel::R32(player + kPlayerMovies) : 0;
+    uint32_t first = movies ? kernel::R32(kernel::R32(movies) + kClipNext) : 0;
+    return Type(first) == kMovie ? first : 0;
+}
+
+constexpr uint32_t kCharacterFrameMs = 0x24;
+
+inline uint32_t FrameMs(uint32_t movie) {
+    uint32_t data = kernel::R32(movie + kClipData);
+    return kernel::R32(kernel::R32(data + kDataCharacter) + kCharacterFrameMs);
 }
 
 // a sprite's first child, the rest follow at kClipNext

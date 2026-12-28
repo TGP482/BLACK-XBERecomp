@@ -12,20 +12,10 @@ namespace {
 
 constexpr uint32_t kFlashTick = 0x112520;  // cdecl (ms): steps the player once per frame time passed
 constexpr uint32_t kMenuNumber = 0x120840;  // eax level, ecx variable; (ui): its value on that level as an integer
-constexpr uint32_t kCharacterFrameMs = 0x24;
 constexpr uint32_t kPlayingOut = 2;  // kPageLeaving while Main plays out
 constexpr int kMaxSteps = 150;  // past every page's intro, press start's Main stops on frame 124
 
 bool g_intro_done = false;  // the page's intro was played through
-
-// the frame time the player steps by, the movie its tick reads (0x11065F)
-uint32_t FrameMs() {
-    uint32_t movies = R32(R32(flash::kPlayer) + flash::kPlayerMovies);
-    uint32_t first = movies ? R32(R32(movies) + flash::kClipNext) : 0;
-    if (flash::Type(first) != flash::kMovie) return 0;
-    uint32_t data = R32(first + flash::kClipData);
-    return R32(R32(data + flash::kDataCharacter) + kCharacterFrameMs);
-}
 
 int MenuNumber(X86Context& ctx, uint32_t ui, const char* name) {
     ctx.eax = flash::kMenuLevel;
@@ -68,7 +58,8 @@ void MenuAnimations(X86Context& ctx, uint8_t*) {
     bool running = R32(flash::kPlayerReady) == 1 && R32(flash::kPlayer) && R32(ui + kPageReady) == kPageRunning;
     if (!running) g_intro_done = false;
     if (!running || game::Opt().menu_animations) return;
-    uint32_t frame_ms = FrameMs();
+    uint32_t movie = flash::FirstMovie();
+    uint32_t frame_ms = movie ? flash::FrameMs(movie) : 0;
     if (!frame_ms) return;
     X86Context saved = ctx;
     int steps = PlayThrough(ctx, ui, frame_ms);
