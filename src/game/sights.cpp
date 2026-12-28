@@ -30,6 +30,7 @@ constexpr uint32_t kWeaponAiming = 0x105;
 
 constexpr float kRaiseTime = 0.25f;
 constexpr float kSettleTime = 0.2f;  // for the kick of the last shot to die away
+constexpr float kShotPush = 0.15f;   // of a shot's animation, the rest would cover the view
 constexpr float kCrouchDrift = 0.75f;
 
 // How a kind of gun handles while aimed. A turn counts in degrees a 60th of a second
@@ -42,13 +43,15 @@ struct Handling {
     float yaw;
     float side;  // metres it moves
     float lift;
+    float shot_turn;  // of a shot's animation
 };
-constexpr Handling kRifle = {0.4f, 0.02f, 0.8f, 2, 0.1f, 0.1f, 0.0013f, 0.0064f};
-constexpr Handling kLooseRifle = {0.4f, 0.28f, 0.8f, 2, 0.1f, 0.1f, 0.0013f, 0.0064f};
-constexpr Handling kSmg = {0.8f, 0.02f, 0.9f, 4, 0.1f, 0, 0.002f, 0.0025f};
-constexpr Handling kPistol = {0.8f, 0.28f, 1, 6, 0, 0, 0.0041f, 0.0064f};
-constexpr Handling kShotgun = {0.4f, 0.02f, 0.8f, 8, 0.1f, 0.1f, 0.001f, 0.003f};
-constexpr Handling kPumpShotgun = {0.8f, 0.02f, 0.8f, 8, 0.1f, 0.1f, 0.001f, 0.003f};
+constexpr Handling kRifle = {0.4f, 0.02f, 0.8f, 2, 0.1f, 0.1f, 0.0013f, 0.0064f, 0.15f};
+constexpr Handling kLooseRifle = {0.4f, 0.28f, 0.8f, 2, 0.1f, 0.1f, 0.0013f, 0.0064f, 0.15f};
+constexpr Handling kSmg = {0.8f, 0.02f, 0.9f, 4, 0.1f, 0, 0.002f, 0.0025f, 0.15f};
+constexpr Handling kPistol = {0.8f, 0.28f, 1, 6, 0, 0, 0.0041f, 0.0064f, 0.15f};
+constexpr Handling kRevolver = {0.8f, 0.28f, 1, 6, 0, 0, 0.0041f, 0.0064f, 0.4f};
+constexpr Handling kShotgun = {0.4f, 0.02f, 0.8f, 8, 0.1f, 0.1f, 0.001f, 0.003f, 0.15f};
+constexpr Handling kPumpShotgun = {0.8f, 0.02f, 0.8f, 8, 0.1f, 0.1f, 0.001f, 0.003f, 0.15f};
 constexpr float kTurnEase = 6.0f;  // a second
 
 // A gun's sights on its model, in metres
@@ -73,7 +76,7 @@ constexpr Sights kSights[] = {
     {&kSmg, 20, {0.1125f, -0.012f}, {0.1133f, 0.082f}, 0.22f},          // Mac 10
     {&kSmg, 20, {0.1300f, -0.090f}, {0.1285f, 0.054f}, 0.30f},          // P90
     {&kRifle, 17, {0.1310f, -0.063f}, {0.1316f, 0.481f}, 0.21f},        // M249
-    {&kPistol, 28, {0.0776f, -0.016f}, {0.0778f, 0.184f}, 0.26f},       // Magnum
+    {&kRevolver, 28, {0.0776f, -0.016f}, {0.0778f, 0.184f}, 0.26f},     // Magnum
     {&kRifle, 18, {0.1540f, -0.041f}, {0.1460f, 0.385f}, 0.28f},        // M16A2
     {&kPumpShotgun, 20, {0.0850f, 0.228f}, {0.0887f, 0.696f}, 0.24f},   // Remington
     {&kPistol, 20, {0.0630f, 0.080f}, {0.0622f, -0.090f}, 0.26f},       // Glock
@@ -149,8 +152,7 @@ static void UpdateRaise(uint32_t player, float dt) {
 
 static float Mix(float from, float to, float share) { return from + (to - from) * share; }
 
-// Where the sights are this frame. Following the joint cancels the idle animation; through a shot the rest pose is
-// taken, so the kick still shows
+// Where the sights are this frame. Following the joint cancels the game's animation, all but a little of a shot's
 static void FindSights(uint32_t player, float dt) {
     uint32_t weapon = R32(player + kPlayerWeapon);
     uint32_t pose = R32(R32(player + kPlayerAnimation) + kAnimationPose);
@@ -176,12 +178,13 @@ static void FindSights(uint32_t player, float dt) {
     uint32_t state = R32(weapon + kWeaponState);
     bool shooting = state >= 1 && state <= kLastShotState;
     g_settled = shooting ? 0.0f : std::min(g_settled + dt / kSettleTime, 1.0f);
-    float share = Ease(g_settled);
+    float still = Mix(1 - kShotPush, 1, Ease(g_settled));
+    float level = Mix(1 - g_sights.handling->shot_turn, 1, Ease(g_settled));
     const Line& rest = kRest[G<uint8_t>(weapon)];
-    for (int i = 0; i < 3; i++) g_line.rear[i] = Mix(rest.rear[i], now.rear[i], share);
-    g_line.yaw = Mix(rest.yaw, now.yaw, share);
-    g_line.pitch = Mix(rest.pitch, now.pitch, share);
-    g_line.roll = Mix(rest.roll, now.roll, share);
+    for (int i = 0; i < 3; i++) g_line.rear[i] = Mix(rest.rear[i], now.rear[i], still);
+    g_line.yaw = Mix(rest.yaw, now.yaw, level);
+    g_line.pitch = Mix(rest.pitch, now.pitch, level);
+    g_line.roll = Mix(rest.roll, now.roll, level);
 }
 
 // The gun wanders a little and shifts with the player's turns
