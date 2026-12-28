@@ -162,6 +162,11 @@ constexpr Entry kEntries[] = {
       u"alle fortschritte seit dem letzten kontrollpunkt gehen dadurch verloren. wirklich laden?",
       u"Tutti i progressi dopo l'ultimo checkpoint andranno persi! Sei sicuro di volerlo caricare?",
       u"¡Se perderá el progreso desde el último punto de control! ¿Seguro que quieres cargarlo?"}},
+    {"Progress since the last checkpoint will be lost!  are you sure you want to quit?",
+     {u"La progression depuis le dernier point de sauvegarde sera perdue. Voulez-vous vraiment quitter ?",
+      u"alle fortschritte seit dem letzten kontrollpunkt gehen dadurch verloren. wirklich beenden?",
+      u"Tutti i progressi dopo l'ultimo checkpoint andranno persi! Sei sicuro di voler uscire?",
+      u"¡Se perderá el progreso desde el último punto de control! ¿Seguro que quieres salir?"}},
 
     // a hint's "PRESS (A) :" with the key in place of the button
     {"PRESS", {u"Appuyez sur", u"Drücke", u"Premi", u"Pulsa"}},

@@ -843,3 +843,30 @@ call = "CheckpointRows"
 at = 0x1242FD
 call = "StartFromCheckpoint"
 on_true = 0x12431A
+
+# src/game/checkpoints.cpp: a mission entered, its level's data loaded
+[[hook]]
+at = 0x20CE3A
+call = "ResumeCheckpoint"
+
+[[hook]]
+at = 0x1EDFD0
+call = "RestoreCheckpoint"
+
+# a restart from the pause menu, one from the mission failed page, the mission done
+[[hook]]
+at = 0x124304
+call = "DropCheckpoint"
+
+[[hook]]
+at = 0x124190
+call = "DropCheckpoint"
+
+[[hook]]
+at = 0x20EB88
+call = "DropCheckpoint"
+
+# the new profile made
+[[hook]]
+at = 0x203EAB
+call = "DropCheckpoints"
