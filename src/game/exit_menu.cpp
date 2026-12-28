@@ -1,4 +1,5 @@
-// Quit on the main menu, as the SCDA recomp has: a QUIT button under the title menu's own opens the game's
+// The title menu's own buttons. LOAD MISSION opens the mission select, as continue mission did before it loaded the
+// last save (checkpoints.cpp); options and the profile move down a row. QUIT, as the SCDA recomp has, opens the game's
 // ConfirmWarning page with its unused "are you sure you want to quit?" text. Yes closes the window, No goes back.
 // Back on the title menu, which did nothing on the console, opens the same page. The page is the pause menu's and
 // plays PAudio's sound ids, which the front end's FEAudio bank holds other sounds under, so they are mapped.
@@ -23,8 +24,6 @@
 
 using namespace kernel;
 using namespace layout;
-using flash::kClipData;
-using flash::kSprite;
 using flash::Member;
 
 namespace {
@@ -39,12 +38,28 @@ constexpr uint32_t kQuitId = 0x4A8272D7;         // FE_QUIT
 constexpr uint32_t kQuitQuestionId = 0x50756353;  // "are you sure you want to quit?"
 
 constexpr char kConfirmPage[] = "ConfirmWarning";
-constexpr char kQuitText[] = "$FE_QUIT";
-constexpr char kButtonName[] = "QuitButton";
-constexpr char kButtonDepth[] = "100";
-constexpr char kFlashName[] = "QuitFlash";
-constexpr int kFlashDepth = 101;
 constexpr float kPitch = 25.0f;  // between the stock buttons
+
+// buttons under the stock ones: their clips, the flashes on them and the first one's depth, the others' over it
+constexpr const char* kAdded[] = {"RC_Button0", "RC_Button1"};
+constexpr const char* kFlashes[] = {"RC_Flash0", "RC_Flash1"};
+constexpr int kMostAdded = int(std::size(kAdded));
+constexpr int kButtonDepth = 100;
+constexpr int kFlashDepth = kButtonDepth + kMostAdded;
+
+struct Entry {
+    const char* text;
+    const char* page;  // the page it opens
+};
+constexpr Entry kQuit = {"$FE_QUIT", kConfirmPage};
+constexpr Entry kNone = {};
+
+// a stock button that takes another's place in the list
+struct Renamed {
+    const char* button;
+    const char* clip;
+    Entry entry;
+};
 
 struct TitleMenu {
     const char* page;
@@ -53,11 +68,18 @@ struct TitleMenu {
     const char* last;
     int flash;    // the last button's flash in Main.TextAnim, its depth and the frame it plays from
     int flash_frame;
+    int added;  // how many go under the last
+    Entry add[kMostAdded];
+    int renamed;
+    Renamed rename[2];
 };
 // as the game loads them (0x1F8BF2, 0x1F8C04); longest name first, they are compared by prefix
 constexpr TitleMenu kTitleMenus[] = {
-    {"blacktitlemenu2", "options_text", "startButton", "optionsButton", 7, 46},
-    {"blacktitlemenu", "operatorprofile_text", "continueButton", "profileButton", 11, 49},
+    {"blacktitlemenu2", "options_text", "startButton", "optionsButton", 7, 46, 1, {kQuit, kNone}, 0, {}},
+    {"blacktitlemenu", "operatorprofile_text", "continueButton", "profileButton", 11, 49,
+     2, {{"$FE_OPERATORPROFILE", "OperatorProfile"}, kQuit},
+     2, {{"optionsButton", "options_text", {"$RC_LOADMISSION", "MissionModeSelect"}},
+         {"profileButton", "operatorprofile_text", {"$FE_OPTIONS", "OptionsMenuXbox"}}}},
 };
 
 // FEAudio's id for each PAudio id, by the clip that plays it: Select, Open, Error, Change, Close, Back
@@ -91,81 +113,85 @@ void SetConfirmText(X86Context& ctx, uint32_t binding, uint32_t id) {
     CallGuest(ctx, kSetBindingText, {});
 }
 
-// a stopped copy of the last stock button
-uint32_t CopyButton(X86Context& ctx, const TitleMenu& title, uint32_t holder) {
-    std::string path = std::string("_level4.Main.TextAnim.") + title.last_clip;
-    uint32_t function = flash::Text("duplicateMovieClip");
-    ctx.eax = flash::Text(path.c_str());
-    CallGuest(ctx, flash::kCall, {function, 0, 2, flash::Text(kButtonName), flash::Text(kButtonDepth)});
-    uint32_t clip = Member(ctx, holder, kButtonName);
-    if (flash::Type(clip) != kSprite) return 0;
-    uint32_t data = R32(clip + kClipData);
-    W32(data + flash::kDataFlags, R32(data + flash::kDataFlags) & ~flash::kDataPlaying);
-    return clip;
+// the button and its text lead to the entry's page
+bool SetEntry(X86Context& ctx, uint32_t button, uint32_t clip, const Entry& entry) {
+    uint32_t field = flash::FindField(clip, nullptr);
+    if (!button || !field || !flash::Set(ctx, field, "variable", flash::String(ctx, entry.text))) return false;
+    return flash::Set(ctx, button, "actionSelectPage", flash::String(ctx, entry.page));
 }
 
 // it keeps its place under the last stock button, which the page fades in
-void Follow(uint32_t button, uint32_t lead) {
+void Follow(uint32_t button, uint32_t lead, int row) {
     G<float>(button + flash::kClipX) = G<float>(lead + flash::kClipX);
-    G<float>(button + flash::kClipY) = G<float>(lead + flash::kClipY) + kPitch;
+    G<float>(button + flash::kClipY) = G<float>(lead + flash::kClipY) + kPitch * float(row + 1);
     std::memcpy(HostPtr(button + flash::kClipColours), HostPtr(lead + flash::kClipColours), flash::kColoursSize);
 }
 
-// the button joins the ring and asks the question; back asks it too
-bool JoinRing(X86Context& ctx, const TitleMenu& title, uint32_t root, uint32_t button) {
+// the step that failed, null once the buttons are in; back asks the quit question too
+const char* AddButtons(X86Context& ctx, const TitleMenu& title, uint32_t root, uint32_t holder, uint32_t lead) {
     uint32_t first = Member(ctx, root, title.first);
-    uint32_t last = Member(ctx, root, title.last);
+    uint32_t above = Member(ctx, root, title.last);
     uint32_t menu = Member(ctx, root, "MyMenu");
-    if (!first || !last || !menu || !flash::Button(ctx, button, first)) return false;
-    if (!flash::Set(ctx, button, "actionSelectPage", flash::String(ctx, kConfirmPage))) return false;
-    flash::Link(ctx, last, button);
-    flash::Link(ctx, button, first);
-    return flash::Set(ctx, menu, "mstrPageBack", flash::String(ctx, kConfirmPage));
-}
-
-// the step that failed, null once the button is in
-const char* AddButton(X86Context& ctx, const TitleMenu& title, uint32_t root, uint32_t holder, uint32_t lead) {
-    uint32_t button = CopyButton(ctx, title, holder);
-    if (!button) return "copy";
-    uint32_t field = flash::FindField(button, nullptr);
-    if (!field || !flash::Set(ctx, field, "variable", flash::String(ctx, kQuitText))) return "label";
-    Follow(button, lead);
+    if (!first || !above || !menu) return "find";
+    std::string from = std::string("_level4.Main.TextAnim.") + title.last_clip;
+    uint32_t buttons[kMostAdded] = {};
+    for (int i = 0; i < title.added; i++) {
+        buttons[i] = flash::Copy(ctx, holder, from.c_str(), kAdded[i], kButtonDepth + i);
+        if (!SetEntry(ctx, buttons[i], buttons[i], title.add[i])) return "copy";
+        Follow(buttons[i], lead, i);
+    }
     CallGuest(ctx, flash::kRunActions, {R32(flash::kPlayer)});
-    return JoinRing(ctx, title, root, button) ? nullptr : "ring";
+    for (int i = 0; i < title.added; i++) {
+        if (!flash::Button(ctx, buttons[i], first)) return "button";
+        flash::Link(ctx, above, buttons[i]);
+        above = buttons[i];
+    }
+    flash::Link(ctx, above, first);
+    for (int i = 0; i < title.renamed; i++) {
+        const Renamed& r = title.rename[i];
+        if (!SetEntry(ctx, Member(ctx, root, r.button), Member(ctx, holder, r.clip), r.entry)) return "rename";
+    }
+    return flash::Set(ctx, menu, "mstrPageBack", flash::String(ctx, kConfirmPage)) ? nullptr : "back";
 }
 
-// it shows and flashes after the last stock button, and the lines around the buttons take it in
-void PlayEffects(X86Context& ctx, const char* page, const TitleMenu& title, uint32_t holder, uint32_t button) {
-    float y = G<float>(button + flash::kClipY);
-    effects::SetPath({page, y + effects::kLinesDrop});
-    int late = flash::Frame(holder) - title.flash_frame - effects::kFlashStep;
-    if (late < 0) G<float>(button + flash::kClipColours) = 0.0f;
-    if (late < 0 || late >= effects::kFlashWindow || Member(ctx, holder, kFlashName)) return;
-    effects::CopyFlash(ctx, holder, flash::ChildAt(holder, title.flash), kFlashName, kFlashDepth, y);
+// each shows and flashes after the one above it, and the lines around the buttons take them in
+void PlayEffects(X86Context& ctx, const char* page, const TitleMenu& title, uint32_t holder) {
+    for (int i = 0; i < title.added; i++) {
+        uint32_t button = Member(ctx, holder, kAdded[i]);
+        if (!button) return;
+        float y = G<float>(button + flash::kClipY);
+        effects::SetPath({page, y + effects::kLinesDrop});
+        int late = flash::Frame(holder) - title.flash_frame - effects::kFlashStep * (i + 1);
+        if (late < 0) G<float>(button + flash::kClipColours) = 0.0f;
+        if (late < 0 || late >= effects::kFlashWindow || Member(ctx, holder, kFlashes[i])) continue;
+        effects::CopyFlash(ctx, holder, flash::ChildAt(holder, title.flash), kFlashes[i], kFlashDepth + i, y);
+    }
 }
 
 void ReportOnce(const char* page, const char* what) {
     if (g_reported) return;
     g_reported = true;
-    LOGE("quit: %s, %s failed", page, what);
+    LOGE("title menu: %s, %s failed", page, what);
 }
 
-void UpdateButton(X86Context& ctx, uint32_t ui, const TitleMenu& title, uint32_t root) {
+void UpdateButtons(X86Context& ctx, uint32_t ui, const TitleMenu& title, uint32_t root) {
     uint32_t holder = Member(ctx, Member(ctx, root, "Main"), "TextAnim");
     uint32_t lead = Member(ctx, holder, title.last_clip);
     // none until Main places TextAnim
     if (!flash::IsClip(lead)) return;
-    if (uint32_t button = Member(ctx, holder, kButtonName)) {
-        Follow(button, lead);
-        PlayEffects(ctx, static_cast<const char*>(HostPtr(ui + kPageName)), title, holder, button);
+    if (Member(ctx, holder, kAdded[0])) {
+        for (int i = 0; i < title.added; i++) {
+            if (uint32_t button = Member(ctx, holder, kAdded[i])) Follow(button, lead, i);
+        }
+        PlayEffects(ctx, static_cast<const char*>(HostPtr(ui + kPageName)), title, holder);
         return;
     }
     if (R32(ui + kPageLeaving) || R32(ui + kPageAsked) == 1) return;
-    const char* failed = AddButton(ctx, title, root, holder, lead);
+    const char* failed = AddButtons(ctx, title, root, holder, lead);
     if (failed) {
         ReportOnce(title.page, failed);
     } else {
-        LOGI("quit: button added to %s", title.page);
+        LOGI("title menu: buttons added to %s", title.page);
     }
 }
 
@@ -210,7 +236,7 @@ void Tick(X86Context& ctx, uint32_t ui) {
     uint32_t root = flash::Level(flash::kMenuLevel);
     if (!root) return;
     if (const TitleMenu* title = FindTitleMenu(page)) {
-        UpdateButton(ctx, ui, *title, root);
+        UpdateButtons(ctx, ui, *title, root);
         ApplyQuestion(ctx, ui, *title);
     }
     if (confirm) UpdateConfirm(ctx, ui, root);

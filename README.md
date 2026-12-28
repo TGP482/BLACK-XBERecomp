@@ -55,6 +55,7 @@ This port was created using the [Xbox XBE Recomp](https://github.com/TGP482/Xbox
 ### General
 - **Skip Intro** - Skips the intro logos.
 - **Pause On Focus Loss** - Pauses the game and its sound while the window is in the background or minimized.
+- **Checkpoint Saving** - Keeps your last checkpoint after closing the game, and lets you load it from the main menu or pause menu.
 
 ### Miscellaneous
 - **Custom Menu Cursor** - Place a `cursor.png` (or `cursor.dds`) beside the exe to replace the Windows arrow in the game's menus.

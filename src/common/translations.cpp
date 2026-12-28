@@ -155,6 +155,9 @@ constexpr Entry kEntries[] = {
     {"START", {u"Démarrer", u"Starten", u"Avvia", u"Iniciar"}},
     {"KEEP STILL", {u"Ne bougez pas", u"Nicht bewegen", u"Non muovere", u"No lo muevas"}},
 
+    // the title menu's own button
+    {"load mission", {u"Charger une mission", u"mission laden", u"Carica missione", u"Cargar misión"}},
+
     // the pause menu's button and what it asks, worded as the game's own restart
     {"load checkpoint", {u"Charger la sauvegarde", u"kontrollpunkt laden", u"Carica checkpoint", u"Cargar punto de control"}},
     {"Progress since the last checkpoint will be lost!  are you sure you want to load it?",
