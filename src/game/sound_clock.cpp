@@ -4,6 +4,8 @@
 
 using namespace kernel;
 
+bool GameTick(X86Context&, uint8_t*);  // fpsfixes.cpp
+
 namespace {
 
 constexpr uint32_t kSoundClockLastTsc = 0x2C02A4;  // low half of the counter at the clock's last step, 0x82266
@@ -20,5 +22,7 @@ X86_FUNC(sub_00082210) {
         W32(kSoundClockLastTsc, uint32_t(x86_rdtsc()));
         g_pauses_seen = pauses;
     }
-    __imp__sub_00082210(ctx, base);
+    // it adds whole ms and loses the rest: one step a game frame, as on the console
+    if (GameTick(ctx, base)) __imp__sub_00082210(ctx, base);
+    else Return(ctx, ctx.eax, 0);
 }
