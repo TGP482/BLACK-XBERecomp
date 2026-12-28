@@ -286,6 +286,7 @@ const app::GameInfo app::kGame = {
                 {"gyro_button_mode", nullptr, &game::Opt().gyro.button_mode},
                 {"gyro_recenter_button", nullptr, &game::Opt().gyro.recenter_button},
                 {"sprint", &game::Opt().sprint, nullptr},
+                {"lean", &game::Opt().lean, nullptr},
                 {"aim_down_sights", &game::Opt().aim_down_sights, nullptr},
                 {"menu_animations", &game::Opt().menu_animations, nullptr}},
     .load = game::Load,

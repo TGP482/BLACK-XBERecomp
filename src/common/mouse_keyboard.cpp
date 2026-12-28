@@ -43,6 +43,7 @@ std::mutex g_chars_lock;
 std::u16string g_chars;  // typed, not yet taken
 constexpr size_t kMaxChars = 64;
 std::atomic<int> g_wheel{0};
+std::atomic<int> g_lean{0};
 constexpr uint64_t kPlayMs = 250;
 constexpr uint64_t kTapMs = 80;
 constexpr uint64_t kCaptureMs = 250;  // PressedKey asked this recently: a key capture is up
@@ -64,6 +65,8 @@ struct Target {
 };
 constexpr int kHostKey = -2;
 constexpr int kWalk = -3;
+constexpr int kLeanLeft = -4;
+constexpr int kLeanRight = -5;
 constexpr int kFirstButtonBit = 8;
 constexpr int kStart = 12;
 constexpr int kFirstMoveKey = 16;
@@ -77,6 +80,8 @@ constexpr Target kActions[] = {
     {{"strafe_right", "STRAFE RIGHT", "D"}, 19},
     {{"walk", "WALK", "Alt"}, kWalk},
     {{"sprint", "SPRINT", "Shift"}, 4},
+    {{"lean_left", "LEAN LEFT", "Q"}, kLeanLeft},
+    {{"lean_right", "LEAN RIGHT", "E"}, kLeanRight},
     {{"crouch", "CROUCH", "C"}, 14},
     {{"fire", "FIRE", "LMB"}, 7},
     {{"aim", "AIM", "RMB"}, 15},
@@ -109,6 +114,7 @@ constexpr size_t HostAction(std::string_view id) {
 constexpr size_t kHudAction = HostAction("hide_hud");
 constexpr size_t kPanelAction = HostAction("settings_panel");
 constexpr size_t kTexturesAction = HostAction("toggle_textures");
+constexpr size_t kLeanActions[] = {HostAction("lean_left"), HostAction("lean_right")};
 struct Name {
     int vk;
     const char* name;
@@ -291,23 +297,38 @@ bool UpdateSettle(const Binds& binds) {
 struct Held {
     bool used = false;
     bool walk = false;
+    int lean = 0;       // right less left
     int stick[8] = {};  // move forward back left right, look up down left right
 };
 
+// with leaning on its keys do nothing else in play
+bool LeanKey(const Binds& binds, int vk) {
+    if (!game::Opt().lean) return false;
+    return std::any_of(std::begin(kLeanActions), std::end(kLeanActions), [&](size_t action) {
+        return std::find(binds[action].begin(), binds[action].end(), vk) != binds[action].end();
+    });
+}
+
 Held PressActions(const Binds& binds, bool play, Pad& p) {
     Held held;
-    // in a menu the wheel scrolls, it presses its binds in play only
-    auto pressed = [play](int vk) { return GameDown(vk) && (play || !Wheel(vk)); };
     static bool pause_held;
     static bool pause_backs;
     bool pause = false;
     for (size_t i = 0; i < kCount; i++) {
         int b = kActions[i].button;
+        bool lean = b == kLeanLeft || b == kLeanRight;
+        if (lean && (!play || !game::Opt().lean)) continue;
+        // in a menu the wheel scrolls, it presses its binds in play only
+        auto pressed = [&](int vk) {
+            return GameDown(vk) && (play ? lean || !LeanKey(binds, vk) : !Wheel(vk));
+        };
         if (b == kHostKey || !std::any_of(binds[i].begin(), binds[i].end(), pressed)) continue;
         held.used = true;
         if (g_text && b != kStart) continue;
         if (b == kWalk) {
             held.walk = true;
+        } else if (lean) {
+            held.lean += b == kLeanRight ? 1 : -1;
         } else if (b >= kFirstLookKey && !play) {
             continue;
         } else if (b >= kFirstMoveKey) {
@@ -379,9 +400,12 @@ bool TakeMouse(float& dx, float& dy, bool aim) {
     return true;
 }
 
+int Lean() { return g_lean; }
+
 void Keyboard(Pad& p) {
     if (!Active()) {
         g_settle = true;
+        g_lean = 0;
         return;
     }
     Binds binds;
@@ -393,6 +417,7 @@ void Keyboard(Pad& p) {
     bool play = Play();
     bool fixed_down = std::any_of(std::begin(kFixed), std::end(kFixed), Down);
     Held held = PressActions(binds, play, p);
+    g_lean = held.lean;
     // Enter, Space and Backspace act in menus only; in play they do what they are bound to, in a name they type
     bool confirm = !play && !g_text && (Down(VK_RETURN) || Down(VK_SPACE));
     if (confirm || NowMs() < g_confirm_until) p.analog[0] = 0xFF;
@@ -541,8 +566,11 @@ void LoadBindings() {
 std::string ButtonKey(int button) {
     std::lock_guard lock(g_bind_lock);
     for (size_t i = 0; i < kCount; i++) {
-        if (kActions[i].button != button || g_binds[i].empty()) continue;
-        std::string name = g_binds[i][0] == VK_ESCAPE ? "Esc" : Label(g_binds[i][0]);
+        if (kActions[i].button != button) continue;
+        auto lean = [](int vk) { return LeanKey(g_binds, vk); };
+        auto key = std::find_if_not(g_binds[i].begin(), g_binds[i].end(), lean);
+        if (key == g_binds[i].end()) continue;
+        std::string name = *key == VK_ESCAPE ? "Esc" : Label(*key);
         std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return char(std::toupper(c)); });
         return name;
     }

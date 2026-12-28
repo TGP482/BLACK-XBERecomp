@@ -793,11 +793,26 @@ on_true = 0x11D091
 at = 0x12462A
 call = "MenuLines"
 
+# src/game/lean.cpp
+[[hook]]
+at = 0x1CC539
+call = "LeanInput"
+
+[[hook]]
+at = 0x1DFFF4
+call = "LeanView"
+
 # src/game/sights.cpp
 [[hook]]
 at = 0x1E6757
 call = "RaiseGun"
 
+# src/game/lean.cpp, once the gun is raised
+[[hook]]
+at = 0x1E6757
+call = "LeanGun"
+
+# src/game/sights.cpp
 [[hook]]
 at = 0x139F37
 call = "FadeCrosshair"

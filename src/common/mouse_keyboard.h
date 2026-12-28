@@ -11,6 +11,7 @@ void StartMouse(void* hwnd);     // window thread, the game window is up
 void OnRawInput(void* handle);   // window thread, WM_INPUT
 void ReleaseCursor();            // the game lost the input: the clip goes, held keys wait for release
 void Keyboard(Pad& pad);         // held keys onto port 0's pad
+int Lean();                      // the lean keys held in play: -1 left, 1 right, 0 none or both
 // raw mouse counts since the last call, scaled by the settings; false when there are none
 bool TakeMouse(float& dx, float& dy, bool aim);
 

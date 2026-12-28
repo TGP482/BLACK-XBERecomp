@@ -1,5 +1,5 @@
 #pragma once
-// The first person gun, as sprint.cpp and sights.cpp move it
+// The first person gun and view, as sprint.cpp, sights.cpp and lean.cpp move them
 #include <cmath>
 
 // turns from a towards b
@@ -16,4 +16,9 @@ namespace sights {
 float Raised();                  // 0 the gun is at the hip, 1 at the eye
 void RaisePoint(float* point);   // a point in the world goes along with the gun
 void SwapGun();                  // the player's gun matrix and the one it has at the hip trade places
+}
+
+namespace lean {
+bool Leaning();
+float Speed();  // times walking and running
 }

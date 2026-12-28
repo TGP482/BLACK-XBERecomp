@@ -71,7 +71,7 @@ void SprintInput(X86Context& ctx, uint8_t*) {
     uint32_t c = ctx.esi;
     uint32_t weapon = R32(R32(c + kControllerPlayer) + kPlayerWeapon);
     bool busy = G<uint8_t>(c + kControllerCrouch) || G<uint8_t>(c + kControllerFire) ||
-                G<uint8_t>(c + kControllerAim) || !weapon || R32(weapon + kWeaponState);
+                G<uint8_t>(c + kControllerAim) || !weapon || R32(weapon + kWeaponState) || lean::Leaning();
     bool able = game::Opt().sprint && !busy && G<float>(ctx.ebp + 8) >= kForward;
     bool held = G<float>(R32(R32(c + kControllerPad) + kPadInputs) + kInputBlack) > 0.1f;
     if (!held) g_released = true;

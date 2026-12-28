@@ -49,6 +49,7 @@ This port was created using the [Xbox XBE Recomp](https://github.com/TGP482/Xbox
 
 ### Gameplay
 - **Sprint** - Adds a sprinting mechanic to the game, off by default.
+- **Leaning** - Adds leaning left and right with the keyboard and mouse, off by default.
 - **Aim Down Sights** - Raises the gun to the eye when aiming, off by default.
 
 ### General

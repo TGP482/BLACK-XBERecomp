@@ -257,8 +257,7 @@ void RaiseGun(X86Context& ctx, uint8_t*) {
 
 // The player's move: xmm0 top speed, esp+0xC the speed sideways, then ahead and back
 void AimSpeed(X86Context& ctx, uint8_t*) {
-    if (g_aimed <= 0) return;
-    float slow = 1 - (1 - g_sights.handling->speed) * g_aimed;
+    float slow = Mix(lean::Speed(), g_aimed > 0 ? g_sights.handling->speed : 1.0f, g_aimed);
     ctx.xmm[0].f[0] *= slow;
     for (uint32_t at = 0xC; at <= 0x14; at += 4) G<float>(ctx.esp + at) *= slow;
 }

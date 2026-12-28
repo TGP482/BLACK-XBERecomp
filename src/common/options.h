@@ -53,6 +53,7 @@ struct Options {
     uint32_t rumble_intensity = 100;  // percent of the game's vibration
     gyro::Settings gyro;  // the controller's gyro turns the view, beside the right stick
     bool sprint = false;  // sprint.cpp
+    bool lean = false;  // lean.cpp, keyboard and mouse
     bool aim_down_sights = false;  // sights.cpp
     bool menu_animations = true;  // off: menu pages and the pause menu change without sliding in and out
     std::map<std::string, std::string> keys;  // action id to key names, absent is the default
