@@ -39,6 +39,7 @@ struct Options {
     uint32_t viewmodel_fov = 70;  // the gun and arms, the same measure
     uint32_t walk_speed = 50;  // percent of running, while the walk key is held
     uint32_t audio_output = 0;  // audio::kOutputAuto, kOutputStereo, kOutputSurround or kOutputMono
+    uint32_t voice_volume = 100;  // percent, the soldiers' voices and the radio
     std::string language = "auto";  // "auto" (the Windows display language) or one of kLanguages
     bool smaa = false;  // over the finished frame, HUD included; combines with msaa
     bool pause_on_focus_loss = true;  // the game and its sound stop while the window is in the background

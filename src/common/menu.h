@@ -28,6 +28,8 @@ std::string Value(const Row& row, int step = 0);  // what the row shows, stepped
 void Defaults(int page);
 // false for a row shown greyed that takes no change: HDR output without an HDR display
 bool Enabled(const Row& row);
+// how full the row's slider is, 0 to 1; negative for a row without one
+float Slider(const Row& row);
 
 }  // namespace rows
 

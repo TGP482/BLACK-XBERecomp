@@ -104,11 +104,6 @@ static int g_flash_draws;  // since the last step
 
 static ClipLook& Look(uint32_t clip) { return *static_cast<ClipLook*>(HostPtr(clip + flash::kClipMatrix)); }
 
-static uint32_t Character(uint32_t clip) {
-    uint32_t data = R32(clip + flash::kClipData);
-    return data && data != flash::kNoData ? R32(data + flash::kDataCharacter) : 0;
-}
-
 // the clips on screen, from this one on
 template <typename Visit>
 static void EachClip(uint32_t clip, int parent_frame, const Visit& visit) {
@@ -124,7 +119,7 @@ void FlashStep(X86Context&, uint8_t*) {
     g_flash_clips.clear();
     EachClip(flash::FirstMovie(), 0, [](uint32_t clip, int parent_frame) {
         uint32_t depth = R32(clip + flash::kClipDepth);
-        g_flash_clips[clip] = {Character(clip), depth, parent_frame, Look(clip), {}, false};
+        g_flash_clips[clip] = {flash::Character(clip), depth, parent_frame, Look(clip), {}, false};
     });
     g_flash_draws = 0;
 }
@@ -153,7 +148,7 @@ static ClipLook BlendLook(const ClipLook& from, const ClipLook& to, float share)
 // the same clip, on a timeline that went on by a frame or stands still: a jump to another frame shows at once
 static bool Moves(const FlashClip& was, uint32_t clip, int parent_frame) {
     int frames = parent_frame - was.parent_frame;
-    return was.character == Character(clip) && was.depth == R32(clip + flash::kClipDepth) &&
+    return was.character == flash::Character(clip) && was.depth == R32(clip + flash::kClipDepth) &&
            (frames == 0 || frames == 1);
 }
 

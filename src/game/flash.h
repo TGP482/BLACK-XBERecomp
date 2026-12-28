@@ -125,11 +125,17 @@ inline uint32_t FirstMovie() {
     return Type(first) == kMovie ? first : 0;
 }
 
+// what a clip is an instance of: +4 the movie it came with
+inline uint32_t Character(uint32_t clip) {
+    uint32_t data = kernel::R32(clip + kClipData);
+    return data && data != kNoData ? kernel::R32(data + kDataCharacter) : 0;
+}
+
+constexpr uint32_t kCharacterMovie = 4;
 constexpr uint32_t kCharacterFrameMs = 0x24;
 
 inline uint32_t FrameMs(uint32_t movie) {
-    uint32_t data = kernel::R32(movie + kClipData);
-    return kernel::R32(kernel::R32(data + kDataCharacter) + kCharacterFrameMs);
+    return kernel::R32(Character(movie) + kCharacterFrameMs);
 }
 
 // a sprite's first child, the rest follow at kClipNext
@@ -181,6 +187,11 @@ inline uint32_t KeptName(const char* text) {
 }
 
 inline uint32_t Text(const char* text) { return KeptName(text) + 12; }
+
+inline uint32_t Integer(X86Context& ctx, int number) {
+    ctx.edi = uint32_t(number);
+    return kernel::CallGuest(ctx, kNewInteger, {});
+}
 
 inline uint32_t String(X86Context& ctx, const char* text) { return kernel::CallGuest(ctx, kNewString, {Text(text)}); }
 

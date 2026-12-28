@@ -141,7 +141,8 @@ enum RowId { kDisplayMode, kResolution, kRenderResolution, kMaxFps, kVsync, kFps
              kGyroAiming, kGyroSensitivity, kAimAssist, kGyroAxis, kGyroButton, kGyroButtonMode, kGyroRecenter,
              kGyroCalibrate, kColourBlind, kSensitivityVertical, kAimHorizontal, kAimVertical, kInvertMouseX,
              kControllerVertical, kPadAimHorizontal, kPadAimVertical, kInvertPadX, kTextureReplacement,
-             kTextureDumping, kDumpFormat, kDeadZone, kRenderer, kSprint, kAimDownSights, kLean };
+             kTextureDumping, kDumpFormat, kDeadZone, kRenderer, kSprint, kAimDownSights, kLean,
+             kVoiceVolume };
 
 using rows::Kind;
 using rows::Row;
@@ -178,6 +179,7 @@ constexpr Row kSettingsRows[] = {
     {Kind::Value, kPauseOnFocusLoss, "PAUSE ON FOCUS LOSS"},
     {Kind::Value, kLanguage, "LANGUAGE"},
     {Kind::Value, kAudioOutput, "AUDIO OUTPUT"},
+    {Kind::Value, kVoiceVolume, "VOICE VOLUME"},
     {Kind::Heading, -1, "TEXTURES"},
     {Kind::Value, kTextureReplacement, "TEXTURE REPLACEMENT"},
     {Kind::Value, kTextureDumping, "TEXTURE DUMPING"},
@@ -556,6 +558,11 @@ void StepInputRow(int id, int step, char (&text)[64]) {
             if (step) o.rumble_intensity = uint32_t(panel::StepRange(int(o.rumble_intensity), 10, 200, 10, step));
             std::snprintf(text, sizeof(text), "%u%%", o.rumble_intensity);
             break;
+        case kVoiceVolume:
+            // 0% to 100% in the steps of the game's own volumes
+            if (step) o.voice_volume = uint32_t(panel::StepRange(int(o.voice_volume), 0, 100, 4, step));
+            std::snprintf(text, sizeof(text), "%u%%", o.voice_volume);
+            break;
         case kWalkSpeed:
             // 10% to 100% in steps of 5
             if (step) o.walk_speed = uint32_t(panel::StepRange(int(o.walk_speed), 10, 100, 5, step));
@@ -842,6 +849,11 @@ std::string rows::Value(const Row& row, int step) {
 void rows::Defaults(int page) { RestoreDefaults(page); }
 
 bool rows::Enabled(const Row& row) { return row.kind != Kind::Value || !Greyed(row.id); }
+
+float rows::Slider(const Row& row) {
+    if (row.kind != Kind::Value || row.id != kVoiceVolume) return -1.0f;
+    return float(std::min(game::Opt().voice_volume, 100u)) / 100.0f;
+}
 
 bool MenuOpen() { return panel::IsOpen(); }
 

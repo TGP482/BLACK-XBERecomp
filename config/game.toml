@@ -774,6 +774,14 @@ call = "MenuAnimations"
 
 # src/game/volumes.cpp
 [[hook]]
+at = 0xB9B76
+call = "VoiceVolume"
+
+[[hook]]
+at = 0xB9504
+call = "VoiceVolume"
+
+[[hook]]
 at = 0x1FB34C
 call = "LoadVolumes"
 

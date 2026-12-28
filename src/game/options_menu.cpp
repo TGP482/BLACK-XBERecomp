@@ -2,8 +2,9 @@
 // the stock ones load the page again with the F10 panel's rows in their place. A row is two copies of a stock button
 // clip, its name and its value; the name's copy stands in for the script's button object, so the script moves the
 // focus and the cursor works. On the pause menu's options our buttons take the prompts' rows: the select prompt goes,
-// copies of the confirm and back prompts sit side by side below.
+// copies of the confirm and back prompts sit side by side below. A volume shows the game's own slider.
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <iterator>
@@ -69,6 +70,14 @@ constexpr int kFirstFlashFrame = 46;
 constexpr float kLinesRight = 259.15f;  // the tick that runs around the rows, at its furthest right
 constexpr float kHolderX = 319.4f;      // TextAnim on the stage once the page has slid in
 
+// a volume's slider, as the game's: bullets in a row, lit up to the value. One is a step
+constexpr char kBullet[] = "g_Bullet_White";
+constexpr int kBullets = 25;
+constexpr float kBulletScale = 0.6f;
+constexpr float kBulletGap = 10.0f * kBulletScale;
+constexpr float kBulletLeft = 3.0f * kBulletScale;
+constexpr float kUnlit[] = {112 / 255.0f, 145 / 255.0f, 124 / 255.0f};
+
 // the rows' font, as the name entry's caret measures it
 constexpr uint32_t kFindFont = 0x13CD0;   // stdcall (game object, name): a font
 constexpr uint32_t kFontName = 0x28E63C;  // "Eurostile LT Std"
@@ -107,12 +116,13 @@ struct Host {
     float prompt_x[kPrompts];
     float prompt_y;
     bool flashes;  // TextAnim flashes a box on each stock row
+    const char* bullets;  // a clip in Main that came with the movie the slider's bullets are in
 };
 constexpr Host kHosts[] = {
     {"OptionsMenuXbox", "TextAnim", "_level4.Main.TextAnim.ControllerSetup_Text", "Playerprofile_Text", 25.0f,
      "controllerButton", "Playerprofile", 25.0f, 301.1f, 0.0f, 185.0f, 0.9f, 1.1f, nullptr,
      {"ControllerSetup_Text", "SoundSetup_Text", "PictureSetup_Text", "Playerprofile_Text"},
-     {1.0f, 245.0f, 445.0f, -5.0f}, {}, {}, 0.0f, true},
+     {1.0f, 245.0f, 445.0f, -5.0f}, {}, {}, 0.0f, true, "ButtonSelector"},
     {"PauseMenuOptionXbox", nullptr, "_level4.Main.ToggleCrouch", "ToggleCrouch", 222.0f,
      "toggleCrouchButton", "musicVolumeButton", 27.0f, 216.0f, 0.0f, 245.0f, 1.0f, 1.0f, "$FE_SELECT",
      {"ToggleCrouch", "ToggleCrouchOn_Text", "ToggleCrouchOff_Text", "InvertLook", "InvertLookOn_Text",
@@ -120,7 +130,7 @@ constexpr Host kHosts[] = {
       "MusicVolume", "Music_Volume"},
      {1.4f, 343.55f, 443.55f, 168.35f},
      // stage y 458 under the third button's bar (to 441), the screen ends at 480
-     {"_level4.Main.ConfirmPrompt", "_level4.Main.BackPrompt"}, {-16.0f, 164.0f}, 306.0f, false},
+     {"_level4.Main.ConfirmPrompt", "_level4.Main.BackPrompt"}, {-16.0f, 164.0f}, 306.0f, false, "Sound_Volume"},
 };
 
 // a text the page shows from here: its string id, the text, the data of the field showing it
@@ -146,6 +156,8 @@ struct Page {
     uint32_t flash[kSlots] = {};  // copies for the rows past the stock ones
     size_t slots = 0;
     size_t top = 0;
+    int slider = -1;        // the row with a slider for its value, its page never scrolls
+    int slider_value = -1;  // percent, as the cursor's code last saw it
     float value_x = 0;      // the values' column, past the widest name
     float value_width = 0;  // the widest value, at a text scale of 1
     float scale = 1;        // the rows' text
@@ -303,6 +315,64 @@ void Fill(Page& p) {
 
 void UpdateLayout(X86Context& ctx, Page& p);
 
+void BulletName(char (&name)[8], int i) { std::snprintf(name, sizeof(name), "RC_B%d", i); }
+
+// the bullets in the row's value clip, in place of its text
+bool AddSlider(X86Context& ctx, uint32_t root, size_t row) {
+    Page& p = g_page;
+    uint32_t value = p.value[row];
+    uint32_t bullets = Member(ctx, Member(ctx, root, "Main"), p.host->bullets);
+    uint32_t text = flash::FirstChild(value);
+    if (!flash::IsClip(bullets) || !text) return false;
+    std::string button = p.host->button;
+    std::string path = button.substr(0, button.rfind('.') + 1) + "RC_V" + std::to_string(row);
+    // attachMovie looks a name up in the movie the clip came with: the bullets' for these calls
+    uint32_t& movie = G<uint32_t>(flash::Character(value) + flash::kCharacterMovie);
+    uint32_t own = movie;
+    movie = R32(flash::Character(bullets) + flash::kCharacterMovie);
+    char name[8];
+    for (int i = 0; i < kBullets; i++) {
+        BulletName(name, i);
+        ctx.eax = Text(path.c_str());
+        uint32_t depth = Text(std::to_string(i).c_str());
+        CallGuest(ctx, flash::kCall, {Text("attachMovie"), 0, 3, Text(kBullet), Text(name), depth});
+    }
+    movie = own;
+    for (int i = 0; i < kBullets; i++) {
+        BulletName(name, i);
+        uint32_t bullet = Member(ctx, value, name);
+        if (!flash::IsClip(bullet)) return false;
+        G<float>(bullet + flash::kClipX) = kBulletLeft + kBulletGap * float(i);
+        G<float>(bullet + flash::kClipScaleX) = kBulletScale;
+        G<float>(bullet + flash::kClipScaleY) = kBulletScale;
+    }
+    // hidden it would still count as part of the slider under the cursor
+    Hide(text);
+    G<float>(text + flash::kClipScaleX) = 0.0f;
+    G<float>(text + flash::kClipScaleY) = 0.0f;
+    // what mouse.cpp drags a slider of the game by
+    return Set(ctx, value, "mMovieClip", value) && Set(ctx, value, "mChange", flash::Integer(ctx, 100 / kBullets)) &&
+           Set(ctx, p.name[row], "mChoiceList", value);
+}
+
+void UpdateSlider(X86Context& ctx, Page& p) {
+    if (p.slider < 0) return;
+    uint32_t value = p.value[p.slider];
+    int percent = int(std::lround(app::rows::Slider(*p.rows[size_t(p.slider)]) * 100));
+    if (percent == p.slider_value) return;
+    p.slider_value = percent;
+    Set(ctx, value, "mValue", flash::Integer(ctx, percent));
+    char name[8];
+    for (int i = 0; i < kBullets; i++) {
+        BulletName(name, i);
+        uint32_t bullet = Member(ctx, value, name);
+        if (!bullet) continue;
+        bool lit = (i + 1) * 100 <= percent * kBullets;
+        // after the alpha
+        for (int c = 0; c < 3; c++) G<float>(bullet + flash::kClipColours + 4 + c * 4) = lit ? 1.0f : kUnlit[c];
+    }
+}
+
 // the panel's rows in place of the stock buttons
 bool Rows(X86Context& ctx, uint32_t root, uint32_t holder, uint32_t menu) {
     Page& p = g_page;
@@ -323,6 +393,11 @@ bool Rows(X86Context& ctx, uint32_t root, uint32_t holder, uint32_t menu) {
         if (!Show(ctx, kName + int(i), p.name[i]) || !Show(ctx, kValue + int(i), p.value[i])) return false;
     }
     p.first = p.name[0];
+    for (size_t i = 0; i < p.slots; i++) {
+        bool slides = p.rows[i] && app::rows::Slider(*p.rows[i]) >= 0;
+        if (slides && AddSlider(ctx, root, i)) p.slider = int(i);
+        else if (slides) LOGE("options menu: no slider on %s", h.page);
+    }
     UpdateLayout(ctx, p);
     Follow(p);
     CallGuest(ctx, flash::kRunActions, {R32(flash::kPlayer)});
@@ -351,7 +426,7 @@ std::string NameText(const Row* row) { return app::Ui(row ? row->label : "RESTOR
 std::string ValueText(const Page& p, size_t i) {
     const Row* row = p.rows[i];
     if ((p.capture == 1 || p.capture == 2) && p.bind == i) return app::Ui("PRESS A KEY");
-    if (!row || row->kind == app::rows::Kind::Heading) return " ";
+    if (!row || row->kind == app::rows::Kind::Heading || int(i) == p.slider) return " ";
     std::string value = app::rows::Value(*row);
     // key names as they are
     if (row->kind == app::rows::Kind::Bind && value != "UNBOUND") return value;
@@ -415,6 +490,7 @@ void UpdateLayout(X86Context& ctx, Page& p) {
         name = std::max(name, Measure(font, NameText(p.rows[i])));
         value = std::max(value, Measure(font, ValueText(shown, i)));
     }
+    if (p.slider >= 0) value = std::max(value, kBulletGap * kBullets / kTextHeight);
     p.value_width = kTextLeft + value * kTextHeight;
     float lit = h.scale * h.lit;
     float name_end = (kTextLeft + name * kTextHeight) * lit;
@@ -603,11 +679,18 @@ void ApplyRowInput(size_t slot, uint32_t id, bool locked) {
     }
 }
 
+// a slider stops at its ends, where the other values go round
+bool SliderStops(const Page& p, size_t slot, uint32_t id) {
+    if (int(slot) != p.slider) return false;
+    float full = app::rows::Slider(*p.rows[slot]);
+    return id == kInputConfirm || (id == kInputLeft && full <= 0) || (id == kInputRight && full >= 1);
+}
+
 void UpdateRow(X86Context& ctx, uint32_t ui, size_t slot, uint32_t id, bool clear) {
     const Row* row = g_page.rows[g_page.top + slot];
     if (clear) Clear(ctx, row);
     bool value = row && row->kind == app::rows::Kind::Value;
-    bool locked = row && !app::rows::Enabled(*row);  // greyed in the panel
+    bool locked = row && (!app::rows::Enabled(*row) || SliderStops(g_page, slot, id));  // or greyed in the panel
     bool edge = UpdateScroll(ctx, slot, id);
     if (edge) {
         W32(ui + kMenuInput, 0);
@@ -626,6 +709,7 @@ void UpdateTexts(const Page& p) {
     for (size_t i = 0; i < p.slots; i++) {
         const Row* row = p.rows[p.top + i];
         Write(g_fields[kName + i], NameText(row));
+        if (int(i) == p.slider) continue;
         Write(g_fields[kValue + i], ValueText(p, p.top + i));
         uint32_t from = flash::FirstChild(p.name[i]);
         uint32_t to = flash::FirstChild(p.value[i]);
@@ -689,6 +773,7 @@ void Tick(X86Context& ctx, uint32_t ui) {
         UpdateRow(ctx, ui, slot, id, clear);
     }
     UpdateTexts(p);
+    UpdateSlider(ctx, p);
     if (slot >= p.slots) return;
     uint32_t label = flash::FirstChild(focus);
     float right = std::max(p.host->bar.tick, Reach(p, label ? G<float>(label + flash::kClipScaleX) : 1.0f));
