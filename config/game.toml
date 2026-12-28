@@ -792,3 +792,12 @@ on_true = 0x11D091
 [[hook]]
 at = 0x12462A
 call = "MenuLines"
+
+# src/game/sprint.cpp
+[[hook]]
+at = 0x1CC539
+call = "SprintInput"
+
+[[hook]]
+at = 0x1E6757
+call = "SprintGun"

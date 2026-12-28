@@ -10,6 +10,7 @@
 #include <cwchar>
 
 #include "app/app.h"
+#include "common/options.h"
 #include "core/diag.h"
 #include "core/log.h"
 #include "kernel/kernel.h"
@@ -880,6 +881,10 @@ bool D3D11Supported() {
                                    nullptr, nullptr, nullptr);
     return SUCCEEDED(hr);
 }
+
+// the SDK's settings panel asks for these two
+app::Renderer Renderer(app::Renderer setting) { return setting; }
+bool HdrOn() { return game::g_hdr_display; }
 
 std::unique_ptr<Backend> CreateRenderer(app::Renderer setting) {
     if (setting == app::Renderer::D3D11) return CreateD3D11Backend();

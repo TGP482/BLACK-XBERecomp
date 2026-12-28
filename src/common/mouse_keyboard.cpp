@@ -76,6 +76,7 @@ constexpr Target kActions[] = {
     {{"strafe_left", "STRAFE LEFT", "A"}, 18},
     {{"strafe_right", "STRAFE RIGHT", "D"}, 19},
     {{"walk", "WALK", "Alt"}, kWalk},
+    {{"sprint", "SPRINT", "Shift"}, 4},
     {{"crouch", "CROUCH", "C"}, 14},
     {{"fire", "FIRE", "LMB"}, 7},
     {{"aim", "AIM", "RMB"}, 15},

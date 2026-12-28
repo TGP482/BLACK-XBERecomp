@@ -253,6 +253,7 @@ bool CaptureOn();  // F3 captures only with diag::CaptureDir set
 void LogPerf();    // once a second with diag::Perf
 
 // HDR10 output
+bool HdrOn();  // the window's display has Windows HDR on
 bool FindOutput(IDXGIFactory1* factory, HMONITOR mon, DXGI_OUTPUT_DESC1& desc);
 float SdrWhiteNits(HMONITOR mon);
 std::array<float, 9> ColourBlindMatrix(uint32_t mode);  // mode 1 to 3

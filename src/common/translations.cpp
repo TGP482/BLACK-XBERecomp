@@ -96,6 +96,7 @@ constexpr Entry kEntries[] = {
     {"STRAFE LEFT", {u"Pas latéral à gauche", u"Seitwärts nach links", u"Spostamento laterale a sinistra", u"Desplazamiento lateral a la izquierda"}},
     {"STRAFE RIGHT", {u"Pas latéral à droite", u"Seitwärts nach rechts", u"Spostamento laterale a destra", u"Desplazamiento lateral a la derecha"}},
     {"WALK", {u"Marcher", u"Gehen", u"Cammina", u"Caminar"}},
+    {"SPRINT", {u"Sprinter", u"Sprinten", u"Scatto", u"Esprintar"}},
     {"CROUCH", {u"S'accroupir", u"Ducken", u"Chinati", u"Agacharse"}},
     {"FIRE", {u"Tirer", u"Feuern", u"Fuoco", u"Disparar"}},
     {"AIM", {u"Viser", u"Zielen", u"Mira", u"Apuntar"}},
@@ -159,7 +160,10 @@ constexpr Entry kEntries[] = {
     {"APPLY", {u"Appliquer", u"Übernehmen", u"Applica", u"Aplicar"}},
     {"MOUSE", {u"Souris", u"Maus", u"Mouse", u"Ratón"}},
     {"KEYBOARD", {u"Clavier", u"Tastatur", u"Tastiera", u"Teclado"}},
-    {"Press a key or mouse button to bind, Escape cancels", {u"Appuyez sur une touche ou un bouton de souris, Échap pour annuler", u"Taste oder Maustaste drücken, Escape bricht ab", u"Premi un tasto o un pulsante del mouse, Esc per annullare", u"Pulsa una tecla o un botón del ratón, Escape para cancelar"}},
+    {"Reset * to default?", {u"Réinitialiser * ?", u"* zurücksetzen?", u"Ripristinare *?", u"¿Restablecer *?"}},
+    {"Reset", {u"Réinitialiser", u"Zurücksetzen", u"Ripristina", u"Restablecer"}},
+    {"Cancel", {u"Annuler", u"Abbrechen", u"Annulla", u"Cancelar"}},
+    {"Escape cancels", {u"Échap pour annuler", u"Escape bricht ab", u"Esc per annullare", u"Escape para cancelar"}},
     {"Right click or Delete clears the key", {u"Clic droit ou Suppr pour effacer la touche", u"Rechtsklick oder Entf löscht die Taste", u"Clic destro o Canc per cancellare il tasto", u"Clic derecho o Supr para borrar la tecla"}},
 };
 
