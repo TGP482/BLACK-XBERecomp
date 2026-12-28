@@ -14,6 +14,7 @@
 #include <toml++/toml.hpp>
 
 #include "app/app.h"
+#include "app/panel.h"
 #include "audio/audio.h"
 #include "common/menu.h"
 #include "common/monitor.h"
@@ -28,16 +29,24 @@ namespace {
 constexpr uint32_t kHostApplyDisplay = WM_APP + 1;  // main.cpp's kApplyDisplay
 constexpr intptr_t kKeyWasDown = 1 << 30;  // WM_KEYDOWN lParam: a held key's repeat
 
-// the panel shows the system arrow, the game's menus their own cursor, play none
+// the game's menus have their own cursor, play none
 HCURSOR WindowCursor() {
-    if (app::MenuOpen()) return LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));  // IDC_ARROW
     if (input::CursorShown()) return static_cast<HCURSOR>(app::CursorImage());
     return nullptr;
+}
+
+// The panel only knows F10: the key bound to it goes there as F10, an F10 bound to something else doesn't. Escape
+// answers a key capture instead
+uintptr_t PanelKey(uintptr_t wp) {
+    if (input::PanelKey(int(wp))) return VK_F10;
+    return wp == VK_F10 || (wp == VK_ESCAPE && app::Capturing()) ? 0 : wp;
 }
 
 // the panel's keys and the mouse; F3 and the display mode stay with the host
 bool Message(void* hwnd, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* result) {
     using namespace app;
+    bool key = msg == WM_KEYDOWN || msg == WM_KEYUP || msg == WM_SYSKEYDOWN || msg == WM_SYSKEYUP;
+    if (panel::Message(hwnd, msg, key ? PanelKey(wp) : wp, lp, result)) return true;
     switch (msg) {
         case WM_CREATE:
             UpdateSplashMonitor();
@@ -48,11 +57,6 @@ bool Message(void* hwnd, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* resu
             break;
         case WM_KEYDOWN:
         case WM_SYSKEYDOWN:
-            if (!(lp & kKeyWasDown) && input::PanelKey(int(wp))) {
-                ToggleMenu();
-                *result = 0;
-                return true;
-            }
             if (!(lp & kKeyWasDown) && !MenuOpen() && input::HudKey(int(wp))) {
                 g_hide_hud = !g_hide_hud;
                 *result = 0;
@@ -63,7 +67,6 @@ bool Message(void* hwnd, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* resu
                 *result = 0;
                 return true;
             }
-            if (msg == WM_KEYDOWN && wp == VK_ESCAPE && MenuOpen() && !Capturing()) ToggleMenu();
             break;
         case WM_SYSCOMMAND:
             // a bound Alt must not open the window menu
@@ -82,7 +85,7 @@ bool Message(void* hwnd, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* resu
             if (LOWORD(wp) == WA_INACTIVE) input::ReleaseCursor();
             break;
         case WM_SETCURSOR:
-            if (LOWORD(lp) == HTCLIENT) {
+            if (LOWORD(lp) == HTCLIENT && !MenuOpen()) {
                 SetCursor(WindowCursor());
                 *result = TRUE;
                 return true;
@@ -137,8 +140,8 @@ void Pad(int port, input::Pad& pad) {
     if (port == 0) pad.connected = true;
     if (Opt().invert_controller_x) pad.rx = int16_t(-1 - pad.rx);  // not plain negation: -32768 has no positive
     ApplyDeadZone(pad, Opt().controller_dead_zone);
-    if (app::MenuOpen()) pad = input::Pad{.connected = pad.connected};
-    else if (port == 0) input::Keyboard(pad);
+    if (port == 0) input::Keyboard(pad);
+    app::panel::Pad(port, pad);
 }
 
 // the vibration at the rumble intensity, none while the keyboard and mouse are in use
@@ -200,6 +203,7 @@ void Init() {
         app::Get().custom_textures = kCustomTexturesDefault;
         app::Get().fps_cap = app::kFpsCapRefresh;
     }
+    app::InitMenu();
     BootLanguage();  // latched before the panel can change the setting
     input::LoadBindings();
     audio::SetOutputMode(Opt().audio_output);

@@ -3,12 +3,12 @@
 #include <cstdint>
 #include <string>
 
-// the F10 settings panel, drawn by DrawUi (GameInfo::ui)
+// the F10 settings panel: the SDK's with Black's pages, drawn by DrawUi (GameInfo::ui)
 namespace app {
 
+void InitMenu();  // before the window
 bool MenuOpen();
 bool Capturing();  // a key binding waits for a key
-void ToggleMenu();
 void ToggleTextureReplacement();  // the bind's: flips and saves the setting
 void DrawUi(double fps);
 // the game menus' cursor (HCURSOR): cursor.png beside the exe sized to the frame, else the system arrow
