@@ -1,7 +1,7 @@
 // The mouse on the game side.
 // Play: raw counts turn the view in the player's look update.
 // Menus: Flash pages whose script keeps the focused button, each button's neighbours and takes one input a tick.
-// The cursor steps the focus to the button under it, a click confirms, the wheel steps up and down. In a row of
+// The button under the cursor takes the focus at once, a click confirms, the wheel steps up and down. In a row of
 // options a click picks the value or arrow under it, the left button held on a slider drags it.
 #include <algorithm>
 #include <cmath>
@@ -283,14 +283,52 @@ uint32_t ValueStep(X86Context& ctx) {
     return value != values + n ? value->step : kNoInput;
 }
 
-// the input toward the aim: a step of the focus to its button, then its value or input; an aim given or lost ends
+constexpr char kFocusedClip[] = "_level4.MyMenu.mFocusButton.movieClip";
+
+void GoToFrame(X86Context& ctx, const char* clip, uint32_t frame) {
+    ctx.eax = flash::Text(clip);
+    CallGuest(ctx, flash::kCallValues, {flash::Text("gotoAndStop"), 0, 1, frame});
+}
+
+void Rewind(X86Context& ctx, const char* clip) {
+    ctx.edi = 1;
+    GoToFrame(ctx, clip, CallGuest(ctx, flash::kNewInteger, {}));
+}
+
+// the move sound's clip runs up to a fifth of a second and stays silent when started again before its end
+void ReadyMoveSound(X86Context& ctx) { Rewind(ctx, "_level4.SNDChange"); }
+
+// the selection bar slides for as long as a button fades in, a third of a second, so both buttons skip their fades
+void MoveFocus(X86Context& ctx, uint32_t button) {
+    ReadyMoveSound(ctx);
+    Rewind(ctx, kFocusedClip);
+    ctx.eax = flash::Text("_level4.MyMenu");
+    CallGuest(ctx, flash::kCallValues, {flash::Text("ChangeFocusButton"), 0, 1, button});
+    if (uint32_t lit = Member(ctx, button, "HighlightFrame")) GoToFrame(ctx, kFocusedClip, lit);
+}
+
+// above 30 fps the wheel can leave a button and return within one Flash frame, and the script lets it fade out
+void KeepLit(X86Context& ctx, uint32_t button) {
+    uint32_t members = Members(ctx, button);
+    uint32_t clip = Find(members, "movieClip");
+    if (!flash::Playing(clip)) return;
+    uint32_t data = R32(clip + flash::kClipData);
+    bool lit = float(R32(data + flash::kDataFrame) + 1) == Number(Find(members, "HighlightFrame"));
+    if (lit) W32(data + flash::kDataFlags, R32(data + flash::kDataFlags) & ~flash::kDataPlaying);
+}
+
+// the input toward the aim: the focus moves to its button, then its value or input; an aim given or lost ends
 uint32_t ApplyAim(X86Context& ctx, const Node* buttons, size_t count, uint32_t focus) {
     const Node* at = std::find_if(buttons, buttons + count, [](const Node& n) { return n.object == g_aim.button; });
     if (!g_aim.button || at == buttons + count) {
         g_aim = {};
         return kNoInput;
     }
-    if (g_aim.button != focus) return at->step;
+    // a click waits a tick: the button may call the game as it lights up, and the game takes one call a tick
+    if (g_aim.button != focus) {
+        MoveFocus(ctx, g_aim.button);
+        return kNoInput;
+    }
     if (g_aim.value) {
         uint32_t input = ValueStep(ctx);
         if (!input) g_aim = {};
@@ -367,17 +405,24 @@ void Menu(X86Context& ctx, uint32_t ui) {
         g_aim = {};
         return;
     }
+    KeepLit(ctx, focus);
     p.moved = p.x != seen_x || p.y != seen_y;
-    seen_x = p.x;
-    seen_y = p.y;
-    // the pad or the keys act this tick
-    if (R32(ui + kMenuInput)) {
+    bool other_input = R32(ui + kMenuInput);  // the pad or the keys act this tick
+    // buttons slide in under a resting cursor, so the last move counts until they stop
+    if (other_input || !flash::Playing(Member(ctx, root, "Main"))) {
+        seen_x = p.x;
+        seen_y = p.y;
+    }
+    if (other_input) {
         g_aim = {};
         return;
     }
     uint32_t input = kNoInput;
     if (p.moved || p.down || g_aim.button) input = CursorInput(ctx, {name, root, list, focus}, p);
-    if (!input && wheel) input = wheel > 0 ? kInputUp : kInputDown;
+    if (!input && wheel) {
+        ReadyMoveSound(ctx);
+        input = wheel > 0 ? kInputUp : kInputDown;
+    }
     if (input) W32(ui + kMenuInput, input);
 }
 

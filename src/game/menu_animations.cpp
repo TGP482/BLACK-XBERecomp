@@ -27,11 +27,6 @@ uint32_t FrameMs() {
     return R32(R32(data + flash::kDataCharacter) + kCharacterFrameMs);
 }
 
-bool Playing(uint32_t clip) {
-    if (flash::Type(clip) != flash::kSprite) return false;
-    return R32(R32(clip + flash::kClipData) + flash::kDataFlags) & flash::kDataPlaying;
-}
-
 int MenuNumber(X86Context& ctx, uint32_t ui, const char* name) {
     ctx.eax = flash::kMenuLevel;
     ctx.ecx = flash::Text(name);
@@ -46,7 +41,7 @@ bool PlayedOut(X86Context& ctx, uint32_t ui) {
 // Main slides in and stops; its TextAnim fades the buttons in after
 bool IntroPlaying(X86Context& ctx) {
     uint32_t main = flash::Member(ctx, flash::Level(flash::kMenuLevel), "Main");
-    return Playing(main) || Playing(flash::Member(ctx, main, "TextAnim"));
+    return flash::Playing(main) || flash::Playing(flash::Member(ctx, main, "TextAnim"));
 }
 
 bool Animating(X86Context& ctx, uint32_t ui) {

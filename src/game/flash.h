@@ -78,6 +78,11 @@ inline const char* NameText(uint32_t name) { return static_cast<const char*>(ker
 
 inline const char* Name(uint32_t clip) { return NameText(kernel::R32(clip + kClipName)); }
 
+inline bool Playing(uint32_t clip) {
+    if (Type(clip) != kSprite) return false;
+    return kernel::R32(kernel::R32(clip + kClipData) + kDataFlags) & kDataPlaying;
+}
+
 inline int Depth(uint32_t clip) { return int32_t(kernel::R32(clip + kClipDepth) << 15) >> 15; }
 
 inline uint32_t Members(X86Context& ctx, uint32_t value) {
@@ -123,6 +128,7 @@ inline uint32_t FirstChild(uint32_t clip) {
 constexpr uint32_t kInterpreter = 0x562C08;
 constexpr uint32_t kSetMember = 0x100DB0;   // eax value or 0 to delete, edx name, ecx 0; (interpreter, object, 1, 0, 1)
 constexpr uint32_t kNewString = 0xF5600;    // cdecl (text): a string value
+constexpr uint32_t kNewInteger = 0xE87B0;   // edi number: an integer value
 constexpr uint32_t kCall = 0x101420;        // eax object path; cdecl (function, result, count, texts...)
 constexpr uint32_t kCallValues = 0x101260;  // the same, its arguments values
 constexpr uint32_t kRunActions = 0x10F180;  // (player): the frame actions waiting, a new clip's stop() among them

@@ -18,6 +18,7 @@ using namespace layout;
 
 constexpr uint32_t kFrameCount = 0x2F4368;
 static double g_game_frames;  // since the start, at the game's frame rate
+static bool g_game_tick;      // this frame ends one of them
 
 // seconds the last frame took, the frame time the game was made for at most
 static float FrameTime() {
@@ -28,14 +29,15 @@ static float FrameTime() {
     if (uint32_t f = R32(kFrameCount); f != frame) {
         auto now = clock::now();
         dt = std::min(std::chrono::duration<float>(now - last).count(), G<float>(kGameFrameTime));
+        double before = std::floor(g_game_frames);
         g_game_frames += dt / G<float>(kGameFrameTime);
+        g_game_tick = std::floor(g_game_frames) != before;
         frame = f;
         last = now;
     }
     return dt;
 }
 
-static bool g_game_tick;  // this frame ends one of the game's frame rate
 // counts of frames move on and fire hurts only here
 bool GameTick(X86Context&, uint8_t*) { return g_game_tick; }
 
@@ -67,13 +69,15 @@ X86_FUNC(sub_000BE3F0) {
 // frame throttle: sleeps that gave the console's one CPU to the loader
 X86_FUNC(sub_001F9130) { Return(ctx, ctx.eax, 1); }
 
-// The Flash menus and HUD tick in milliseconds, 33 a call: the real ones, the part of one carried over
+// The Flash menus and HUD tick in whole milliseconds, 33 a frame: the real frame's share, the part of one carried over
 void MenuTick(X86Context& ctx, uint8_t*) {
     using clock = std::chrono::steady_clock;
     static clock::time_point last;
     static float carry;
+    float frame = G<float>(kGameFrameTime);
     auto now = clock::now();
-    carry += std::min(std::chrono::duration<float>(now - last).count(), G<float>(kGameFrameTime)) * 1000.0f;
+    float share = std::min(std::chrono::duration<float>(now - last).count() / frame, 1.0f);
+    carry += share * std::floor(frame * 1000);
     last = now;
     ctx.eax = uint32_t(carry);
     carry -= float(ctx.eax);
@@ -344,10 +348,6 @@ void PhysicsTime(X86Context&, uint8_t*) {
     uint32_t world = solver ? R32(solver + kSolverWorld) : 0;
     float dt = FrameTime();
     float share = FrameShare();
-    static float ticks;
-    ticks += share;
-    g_game_tick = ticks >= 1;
-    if (g_game_tick) ticks -= 1;
     if (!world || !(dt > 0)) return;
     float& step = G<float>(world + kPhysicsStep);
     if (step > 0 && step != dt) ScaleBodies(world, dt / step);
