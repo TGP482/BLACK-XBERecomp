@@ -150,12 +150,14 @@ void LodTangent(X86Context& ctx, uint8_t*) {
 constexpr float kNearPlane = 0.08f;  // every camera's, set once at renderer init
 
 // The list of the first person models, gun, arms and muzzle mesh: drawn at the viewmodel setting.
-// Wider than the game's 70 or raised to the eye it shows parts nearer than the near plane, which are kept
+// Wider than the game's 70, raised to the eye or carried in a sprint it shows parts nearer than the near plane, which
+// are kept
 X86_EXTERN_FUNC(__imp__sub_00176F60);
 X86_FUNC(sub_00176F60) {
     bool list = ctx.esi == R32(kDisplay) + kDisplayDrawLists + kGunDrawList * kDrawListSize;
     bool scale = list && g_gun != 1;
-    bool keep_near = list && (game::Opt().viewmodel_fov > kGameFov || sights::Raised() > 0);
+    bool moved = sights::Raised() > 0 || sprint::Carrying();
+    bool keep_near = list && (game::Opt().viewmodel_fov > kGameFov || moved);
     if (scale) d3d::ViewScale(g_gun);
     if (keep_near) d3d::NearDepth(kNearPlane);
     __imp__sub_00176F60(ctx, base);

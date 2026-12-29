@@ -18,6 +18,10 @@ void RaisePoint(float* point);   // a point in the world goes along with the gun
 void SwapGun();                  // the player's gun matrix and the one it has at the hip trade places
 }
 
+namespace sprint {
+bool Carrying();  // the gun is held low
+}
+
 namespace lean {
 bool Leaning();
 float Speed();  // times walking and running
