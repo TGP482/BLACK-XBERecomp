@@ -42,6 +42,11 @@ constexpr uint32_t kPutAway = 7;           // a weapon's request, 0 none
 constexpr uint32_t kClipTime = 0x14;
 constexpr uint32_t kClipLastTime = 0x18;
 constexpr uint32_t kClipLength = 0x1C;
+constexpr uint32_t kClipBlends = 0x88;     // the last eight clips it left, 40 bytes each
+constexpr uint32_t kClipNextBlend = 0x1C8;  // the one written next
+constexpr uint32_t kBlendDelay = 0x10;
+constexpr uint32_t kBlendTime = 0x14;
+constexpr uint32_t kBlendStart = 0x20;
 
 constexpr float kLongest = 7.0f;   // seconds from fully rested
 constexpr float kShortest = 1.0f;  // rested this long before the next one, a second of rest buys a second
@@ -49,7 +54,7 @@ constexpr float kSpeed = 1.5f;     // times running
 constexpr float kSideways = 0.667f;
 constexpr float kForward = 105.0f / 127.0f;  // the stick has to be pushed this far ahead
 
-// how far each gun goes into its animation, by weapon id
+// where in its animation each gun is held, by weapon id
 constexpr float kCarry[] = {
     4,   // DC3 Elite
     16,  // Spaz
@@ -70,7 +75,9 @@ constexpr float kCarry[] = {
     30,  // M16A2 with the M203
 };
 
-constexpr float kQuickest = 14;  // 60ths of a second to lower a gun
+constexpr uint32_t kM249 = 10;
+constexpr float kSwitchTime = 0.3f;  // to lower a gun, to raise it and until it fires again
+constexpr float kHeavySwitchTime = 0.4f;
 
 // two guns whose left hand lets go early in it: both hands stay on and lower the gun this much further
 constexpr uint32_t kElite = 0;
@@ -101,12 +108,16 @@ static float g_top_speed = 1;
 static float g_speed;    // the player's own, smoothed
 static float g_pace;     // that out of the top one: the steps and the shake go with it
 static bool g_carried;   // the put away animation plays for us
-static bool g_blend;     // the animation after it blends in
+static bool g_blend;     // the next animation to start blends in
+static float g_blended;  // 0 to 1, how far the put away one has
+static bool g_raising;   // the one after it has just started
+static float g_no_fire;  // seconds until the gun fires again
 static uint32_t g_idle_rule;
 
 bool sprint::Carrying() { return g_lowered > 0; }
 
-static float Low() { return g_lowered * g_lowered * (3 - 2 * g_lowered); }
+static float Ease(float t) { return t * t * (3 - 2 * t); }
+static float Low() { return Ease(g_lowered); }
 
 static uint32_t WeaponId() {
     uint32_t weapon = R32(Player() + kPlayerWeapon);
@@ -115,6 +126,7 @@ static uint32_t WeaponId() {
 }
 
 static float CarryLength() { return kCarry[WeaponId()]; }
+static float SwitchTime() { return WeaponId() == kM249 ? kHeavySwitchTime : kSwitchTime; }
 
 // The player's move, esi the controller. xmm0 top speed, esp+0xC and esp+0x10 the speeds sideways and ahead,
 // ebp+8 the stick ahead
@@ -133,8 +145,8 @@ void SprintInput(X86Context& ctx, uint8_t*) {
         g_released = false;
     }
     g_asked = true;
-    // no shot until the gun is back up
-    if (g_lowered > 0) G<uint8_t>(c + kControllerFire) = 0;
+    // held through the wait it fires right after
+    if (g_no_fire > 0) G<uint8_t>(c + kControllerFire) = 0;
     if (!g_sprinting) return;
     float speed = ctx.xmm[0].f[0] * kSpeed;
     ctx.xmm[0].f[0] = speed;
@@ -147,13 +159,16 @@ static void UpdateSprint(uint32_t player, float dt) {
     g_sprinting = g_sprinting && g_asked;
     g_asked = false;
     g_left = std::clamp(g_left + (g_sprinting ? -dt : dt), 0.0f, kLongest);
-    float step = dt * 60 / std::max(CarryLength(), kQuickest);
+    float step = dt / SwitchTime();
+    g_no_fire = g_sprinting ? SwitchTime() : std::max(g_no_fire - dt, 0.0f);
     g_lowered = std::clamp(g_lowered + (g_sprinting && g_carried ? step : -step), 0.0f, 1.0f);
+    g_blended = std::min(g_blended + step, 1.0f);
     if (dt <= 0) return;  // the game has no speed for a paused frame
     float speed = std::min(G<float>(player + kPlayerSpeed), g_top_speed * 4);
     g_speed += (speed - g_speed) * (1 - std::exp(-kSpeedEase * dt));
     g_pace = std::min(g_speed / g_top_speed, 1.0f);
-    g_stride = g_lowered > 0 ? std::fmod(g_stride + dt / kStride * g_pace, 1.0f) : 0.0f;
+    // from a quarter in the eye leaves its middle, a step to the wrong side first would look like a stumble
+    g_stride = g_lowered > 0 ? std::fmod(g_stride + dt / kStride * g_pace, 1.0f) : 0.25f;
 }
 
 static bool PutAwayPlays(uint32_t animation) {
@@ -170,10 +185,12 @@ void SprintAnimation(X86Context& ctx, uint8_t*) {
     bool ready = weapon && !R32(weapon + kWeaponState) && !R32(ctx.eax);
     if (!g_carried && g_sprinting && ready && rule && R32(rule) <= kKindMoving) {
         g_carried = true;
+        g_blend = true;
+        g_blended = 0;
         g_idle_rule = rule;
     }
     if (!g_carried) return;
-    if (ready && (g_sprinting || g_lowered > 0)) {
+    if (ready && g_sprinting) {
         static const uint32_t request = mem::AllocSystem(0x14);
         W32(request, kPutAway);
         ctx.eax = request;
@@ -193,14 +210,26 @@ void SprintBlend(X86Context& ctx, uint8_t*) {
     if (!g_blend || R32(ctx.ebp) != Player()) return;
     ctx.eax |= 1;
     g_blend = false;
+    g_raising = !g_carried;
 }
 
+// Holds the put away clip where the gun is carried and blends to it straight from the last one. Played through, it
+// starts slowly and stops half way.
 // esi an animation controller, edx its clip, esp+0 the time it is about to move on by
 void SprintClip(X86Context& ctx, uint8_t*) {
-    if (!g_carried || R32(ctx.esi) != Player() || !PutAwayPlays(ctx.esi)) return;
-    G<float>(ctx.edx + kClipTime) = CarryLength() * Low();
-    G<float>(ctx.edx + kClipLastTime) = CarryLength() * Low();
+    if (R32(ctx.esi) != Player()) return;
+    uint32_t blend = ctx.edx + kClipBlends + ((G<uint16_t>(ctx.edx + kClipNextBlend) + 7) & 7) * 40;
+    if (g_raising) G<float>(blend + kBlendTime) = SwitchTime() * 60;
+    g_raising = false;
+    if (!g_carried || !PutAwayPlays(ctx.esi)) return;
+    float hold = CarryLength();
+    G<float>(ctx.edx + kClipTime) = hold;
+    G<float>(ctx.edx + kClipLastTime) = hold;
     G<float>(ctx.esp) = 0;
+    // the share of the new clip is its time past the start, over a blend of 1
+    G<float>(blend + kBlendDelay) = 0;
+    G<float>(blend + kBlendTime) = 1;
+    G<float>(blend + kBlendStart) = hold - Ease(g_blended);
 }
 
 // The eye moves with the steps and the gun with it. The view is made anew each frame, so nothing adds up
