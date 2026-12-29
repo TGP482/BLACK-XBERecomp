@@ -26,6 +26,7 @@ constexpr uint32_t kInputBlack = 0x44 + 20 * 4;  // the one button the game leav
 // player
 constexpr uint32_t kPlayerView = 0xD0;  // what the camera copies: left, up, forward, the eye
 constexpr uint32_t kPlayerWeapon = 0x29C;
+constexpr uint32_t kPlayerSpeed = 0x2D8;  // how fast it really moves, 0 against a wall
 constexpr uint32_t kPlayerAnimation = 0x328;
 constexpr uint32_t kPlayerState = 0x384;
 constexpr uint32_t kNoView = 2;  // in this state the game leaves the view as it was
@@ -80,6 +81,7 @@ constexpr float kLowSide = 0.03f;
 constexpr float kLowDrop = 0.04f;
 
 constexpr float kStride = 0.7f;  // seconds for a step with each foot
+constexpr float kSpeedEase = 10;  // a second
 constexpr float kEyeSide = 0.17f;  // metres the eye moves each way
 constexpr float kEyeLift = 0.08f;
 
@@ -95,6 +97,9 @@ static bool g_released;  // the button came up since the last start
 static float g_left = kLongest;
 static float g_lowered;  // 0 the gun is up, 1 all the way down
 static float g_stride;   // 0 to 1
+static float g_top_speed = 1;
+static float g_speed;    // the player's own, smoothed
+static float g_pace;     // that out of the top one: the steps and the shake go with it
 static bool g_carried;   // the put away animation plays for us
 static bool g_blend;     // the animation after it blends in
 static uint32_t g_idle_rule;
@@ -133,17 +138,22 @@ void SprintInput(X86Context& ctx, uint8_t*) {
     if (!g_sprinting) return;
     float speed = ctx.xmm[0].f[0] * kSpeed;
     ctx.xmm[0].f[0] = speed;
+    g_top_speed = speed;
     G<float>(ctx.esp + 0x10) = speed;
     G<float>(ctx.esp + 0xC) = speed * kSideways;
 }
 
-static void UpdateSprint(float dt) {
+static void UpdateSprint(uint32_t player, float dt) {
     g_sprinting = g_sprinting && g_asked;
     g_asked = false;
     g_left = std::clamp(g_left + (g_sprinting ? -dt : dt), 0.0f, kLongest);
     float step = dt * 60 / std::max(CarryLength(), kQuickest);
     g_lowered = std::clamp(g_lowered + (g_sprinting && g_carried ? step : -step), 0.0f, 1.0f);
-    g_stride = g_lowered > 0 ? std::fmod(g_stride + dt / kStride, 1.0f) : 0.0f;
+    if (dt <= 0) return;  // the game has no speed for a paused frame
+    float speed = std::min(G<float>(player + kPlayerSpeed), g_top_speed * 4);
+    g_speed += (speed - g_speed) * (1 - std::exp(-kSpeedEase * dt));
+    g_pace = std::min(g_speed / g_top_speed, 1.0f);
+    g_stride = g_lowered > 0 ? std::fmod(g_stride + dt / kStride * g_pace, 1.0f) : 0.0f;
 }
 
 static bool PutAwayPlays(uint32_t animation) {
@@ -198,18 +208,18 @@ static void ShakeView(uint32_t player, float low, float swing) {
     if (R32(player + kPlayerState) == kNoView) return;
     const float* left = &G<float>(player + kPlayerView);
     float* eye = &G<float>(player + kPlayerView + 48);
-    float lift = std::cos(g_stride * 12.566371f + 1.87f);  // it drops a little after the gun does
+    float lift = std::cos(g_stride * 12.566371f + 1.87f) * g_pace;  // it drops a little after the gun does
     for (int i = 0; i < 3; i++) eye[i] -= left[i] * kEyeSide * swing * low;
     eye[1] += kEyeLift * lift * low;
 }
 
 // ebx the player, the gun's matrix just made
 void SprintGun(X86Context& ctx, uint8_t*) {
-    UpdateSprint(G<float>(R32(kWorld) + kTimerDt));
+    UpdateSprint(ctx.ebx, G<float>(R32(kWorld) + kTimerDt));
     if (g_lowered <= 0) return;
     float low = Low();
-    float swing = std::cos(g_stride * 6.2831853f);
-    float bounce = std::cos(g_stride * 12.566371f);  // twice a stride, lowest at both ends of the swing
+    float swing = std::cos(g_stride * 6.2831853f) * g_pace;
+    float bounce = std::cos(g_stride * 12.566371f) * g_pace;  // twice a stride, lowest at both ends of the swing
     ShakeView(ctx.ebx, low, swing);
     const float grip[3] = {-0.1f, -0.15f, 0.35f};  // turns about this point, metres from the eye
     uint32_t id = WeaponId();
