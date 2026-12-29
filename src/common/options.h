@@ -37,7 +37,6 @@ struct Options {
     bool hold_aim = true;  // scopes too, keyboard and mouse
     uint32_t fov = 70;  // horizontal degrees on a 4:3 frame, 70 is the game's
     uint32_t viewmodel_fov = 70;  // the gun and arms, the same measure
-    uint32_t walk_speed = 50;  // percent of running, while the walk key is held
     uint32_t audio_output = 0;  // audio::kOutputAuto, kOutputStereo, kOutputSurround or kOutputMono
     uint32_t voice_volume = 100;  // percent, the soldiers' voices and the radio
     std::string language = "auto";  // "auto" (the Windows display language) or one of kLanguages

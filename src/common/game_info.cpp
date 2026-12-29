@@ -263,7 +263,6 @@ const app::GameInfo app::kGame = {
                 {"invert_mouse_x", &game::Opt().invert_mouse_x, nullptr},
                 {"invert_controller_x", &game::Opt().invert_controller_x, nullptr},
                 {"hold_aim", &game::Opt().hold_aim, nullptr},
-                {"walk_speed", nullptr, &game::Opt().walk_speed},
                 {"fov", nullptr, &game::Opt().fov},
                 {"msaa", nullptr, &game::Opt().msaa},
                 {"taa", &game::Opt().taa, nullptr},

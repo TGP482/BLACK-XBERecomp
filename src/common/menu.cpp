@@ -134,7 +134,7 @@ void Changed(bool display) {
 }
 
 enum RowId { kDisplayMode, kResolution, kRenderResolution, kMaxFps, kVsync, kFpsCounter, kAniso, kReloadBlur,
-             kSkipIntros, kSensitivity, kInvertMouse, kWalkSpeed, kFov, kViewmodelFov, kHoldAim, kDrawDistance, kMsaa,
+             kSkipIntros, kSensitivity, kInvertMouse, kFov, kViewmodelFov, kHoldAim, kDrawDistance, kMsaa,
              kAmbientOcclusion, kAudioOutput, kHdrOutput, kMonitor, kLanguage, kSmaa,
              kPauseOnFocusLoss, kFmvScale,
              kControllerHoldAim, kControllerSensitivity, kRumbleIntensity, kMenuAnimations,
@@ -201,7 +201,6 @@ const std::vector<Row>& InputRows() {
         size_t count = 0;
         const input::Action* actions = input::Actions(&count);
         for (size_t i = 0; i < count; i++) out.push_back({Kind::Bind, int(i), actions[i].label});
-        out.push_back({Kind::Value, kWalkSpeed, "WALK SPEED"});
         return out;
     }();
     return list;
@@ -565,11 +564,6 @@ void StepInputRow(int id, int step, char (&text)[64]) {
             if (step) o.voice_volume = uint32_t(panel::StepRange(int(o.voice_volume), 0, 100, 4, step));
             std::snprintf(text, sizeof(text), "%u%%", o.voice_volume);
             break;
-        case kWalkSpeed:
-            // 10% to 100% in steps of 5
-            if (step) o.walk_speed = uint32_t(panel::StepRange(int(o.walk_speed), 10, 100, 5, step));
-            std::snprintf(text, sizeof(text), "%u%%", o.walk_speed);
-            break;
         case kLanguage: {
             int count = int(std::size(kLanguageNames));
             int i = 0;
@@ -621,7 +615,6 @@ void CopyKeyboardValues(game::Options& to, const game::Options& from) {
     to.invert_mouse = from.invert_mouse;
     to.invert_mouse_x = from.invert_mouse_x;
     to.hold_aim = from.hold_aim;
-    to.walk_speed = from.walk_speed;
 }
 
 void CopyControllerValues(game::Options& to, const game::Options& from) {

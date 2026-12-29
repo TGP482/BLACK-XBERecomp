@@ -65,6 +65,7 @@ struct Target {
 };
 constexpr int kHostKey = -2;
 constexpr int kWalk = -3;
+constexpr float kWalkSpeed = 0.4f;  // of running
 constexpr int kLeanLeft = -4;
 constexpr int kLeanRight = -5;
 constexpr int kFirstButtonBit = 8;
@@ -427,7 +428,7 @@ void Keyboard(Pad& p) {
         for (int i = 0; i < 4; i++) p.buttons |= uint16_t(Down(kFixed[i]) << i);
     }
     const int* stick = held.stick;
-    float speed = held.walk ? float(game::Opt().walk_speed) / 100.0f : 1.0f;
+    float speed = held.walk ? kWalkSpeed : 1.0f;
     if (int x = stick[3] - stick[2]) p.lx = int16_t(float(x) * speed * float(kStickMax));
     if (int y = stick[0] - stick[1]) p.ly = int16_t(float(y) * speed * float(kStickMax));
     if (int x = stick[7] - stick[6]) p.rx = int16_t(x * kStickMax);
