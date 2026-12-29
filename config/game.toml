@@ -312,6 +312,10 @@ at = 0x162A20
 call = "GunEffectStart"
 
 [[hook]]
+at = 0x16300C
+call = "ShellStart"
+
+[[hook]]
 at = 0x1E285F
 call = "TracerStart"
 

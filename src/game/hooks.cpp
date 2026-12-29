@@ -200,6 +200,20 @@ void GunEffect(X86Context& ctx, uint8_t*) { ctx.eax = Follow(ctx.eax, ctx.edi, f
 // effects that start at one
 void GunEffectStart(X86Context& ctx, uint8_t*) { ctx.edx = Follow(ctx.edx, R32(ctx.ebx + kEffectOwner), false); }
 
+constexpr uint32_t kShellOwner = 8;  // ebp offset
+
+// eax where the gun throws out a shell, in the player's view: the game leaves out how the gun is held
+void ShellStart(X86Context& ctx, uint8_t*) {
+    if (ctx.eax == 0x5655C0 || R32(ctx.ebp + kShellOwner) != Player()) return;
+    static uint32_t copy = mem::AllocSystem(64, 16);
+    float* m = &G<float>(copy);
+    std::memcpy(m, HostPtr(ctx.eax), 64);
+    if (sights::Raised() > 0) sights::RaiseMatrix(m);
+    m[12] *= g_gun;
+    m[13] *= g_gun;
+    ctx.eax = copy;
+}
+
 // bullet and its shot
 constexpr uint32_t kBulletShot = 0x70;
 constexpr uint32_t kShotWeapon = 4;

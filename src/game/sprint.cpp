@@ -98,6 +98,8 @@ constexpr uint32_t kHeldGun[] = {0, 20, 0, 0, 20, 20, 0, 0, 0, 0, 17, 0, 18, 20,
 static_assert(std::size(kHeldGun) == std::size(kCarry));
 constexpr uint32_t kLeftShoulder = 3;  // on all of these
 constexpr uint32_t kLeftWrist = 7;
+constexpr uint32_t kSpaz = 1;
+constexpr uint32_t kSpazPump = 32;  // its joint, the put away animation has it pulled back
 constexpr float kGripTime = 0.1f;  // to let go, for a reload
 
 // two guns whose left hand lets go early in it: both hands stay on and lower the gun this much further
@@ -315,10 +317,17 @@ static Joint Inverse(const Joint& a) {
     return out;
 }
 
+static Joint Mix(Joint a, const Joint& b, float share) {
+    for (int i = 0; i < 12; i++) a.row[i / 3][i % 3] += (b.row[i / 3][i % 3] - a.row[i / 3][i % 3]) * share;
+    return a;
+}
+
 static std::map<uint32_t, Joint> g_hands;  // the left wrist from the gun at rest, by weapon id
+static Joint g_pump;                       // the Spaz's, the same way
 static float g_grip = 1;                   // 0 the hand is the game's
 
-// Keeps the left hand where it holds the gun as the gun goes down and comes up: the arm moves along from the shoulder
+// Keeps the left hand, and the pump in it, where it holds the gun as the gun goes down and comes up: the arm moves
+// along from the shoulder
 static void HoldGun(uint32_t player, float dt) {
     uint32_t id = WeaponId();
     uint32_t animation = R32(player + kPlayerAnimation);
@@ -332,6 +341,7 @@ static void HoldGun(uint32_t player, float dt) {
         uint32_t rule = R32(animation + kAnimationRule);
         bool rests = !state && rule && R32(rule) <= kKindMoving && G<float>(clip + kClipTime) >= kBlendTicks;
         if (rests) g_hands[id] = Times(hand, Inverse(gun));
+        if (rests && id == kSpaz) g_pump = Times(ReadJoint(joints + kSpazPump * 64), Inverse(gun));
         g_grip = 1;
         return;
     }
@@ -339,12 +349,12 @@ static void HoldGun(uint32_t player, float dt) {
     if (place == g_hands.end()) return;
     bool holds = !state || (state >= kFirstAimState && state <= kLastAimState);
     g_grip = std::clamp(g_grip + (holds ? dt : -dt) / kGripTime, 0.0f, 1.0f);
-    Joint move = Times(Times(Inverse(hand), place->second), gun);
-    for (int i = 0; i < 12; i++) {
-        float still = i % 4 == 0 ? 1.0f : 0.0f;
-        float& v = move.row[i / 3][i % 3];
-        v = still + (v - still) * g_grip;
+    if (id == kSpaz) {
+        uint32_t pump = joints + kSpazPump * 64;
+        WriteJoint(pump, Mix(ReadJoint(pump), Times(g_pump, gun), g_grip));
     }
+    constexpr Joint kStill = {{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {0, 0, 0}}};
+    Joint move = Mix(kStill, Times(Times(Inverse(hand), place->second), gun), g_grip);
     uint32_t skeleton = R32(R32(clip + kClipSet) + kSetSkeletons) + G<uint16_t>(clip + kClipSkeleton) * 16;
     uint32_t parents = R32(skeleton + 4);
     bool arm[64] = {};

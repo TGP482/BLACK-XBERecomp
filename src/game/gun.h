@@ -15,6 +15,7 @@ inline void Turn(float& a, float& b, float degrees) {
 namespace sights {
 float Raised();                  // 0 the gun is at the hip, 1 at the eye
 void RaisePoint(float* point);   // a point in the world goes along with the gun
+void RaiseMatrix(float* m);      // so does a matrix in the view
 void SwapGun();                  // the player's gun matrix and the one it has at the hip trade places
 }
 

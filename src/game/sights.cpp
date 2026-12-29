@@ -237,6 +237,10 @@ void sights::RaisePoint(float* point) {
     for (int i = 0; i < 3; i++) point[i] = eye[i] + v[0] * view[i] + v[1] * view[4 + i] + v[2] * view[8 + i];
 }
 
+void sights::RaiseMatrix(float* m) {
+    for (int row = 0; row < 4; row++) Raise(m + row * 4, row == 3);
+}
+
 void sights::SwapGun() { std::swap_ranges(g_hip, g_hip + 16, &G<float>(Player() + kPlayerGunMatrix)); }
 
 // ebx the player, the gun's matrix just made
