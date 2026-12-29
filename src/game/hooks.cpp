@@ -326,7 +326,6 @@ static bool SkipPressed() {
 }
 
 // film player: +0 the movie
-constexpr uint32_t kFilmFlags = 0x198;
 constexpr uint32_t kFilmStop = 0x1B9;
 // The film player, one for every film: a film ends on a press unless the film table marks it as menu background
 void SkipVideo(X86Context&, uint8_t*) {
@@ -336,7 +335,6 @@ void SkipVideo(X86Context&, uint8_t*) {
     uint32_t film = R32(game_object + kCurrentFilm);
     uint32_t state = R32(player + kFilmState);
     bool background = film < kFilms && G<uint8_t>(kFilmTable + film * kFilmEntry + kFilmBehindMenu);
-    if (pressed) LOGI("film %u: press in state %X, flags %X", film, state, R32(player + kFilmFlags));
     if (background || state < 2 || state > kFilmPlaying) return;
     if (pressed) G<uint8_t>(player + kFilmStop) = 1;
 }

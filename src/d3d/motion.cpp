@@ -6,7 +6,6 @@
 #include <cstring>
 #include <utility>
 
-#include "core/log.h"
 #include "gpu/shaders.h"
 #include "kernel/kernel.h"
 
@@ -129,15 +128,6 @@ void ScenePass::FollowDepth(const TargetBase* depth, float* vsc) const {
     float* offset = vsc + kViewportOffset * 4;
     offset[0] += share[0] * float(depth->gw);
     offset[1] += share[1] * float(depth->gh);
-}
-
-void MotionStats::Resolved() {
-    constexpr uint64_t kMotionLogEvery = 1000;
-    if (++resolves % kMotionLogEvery) return;
-    LOGR("taa: %.3f ms a frame matching motion draws, %.0f draws, %.0f matched, %llu of %llu passes kept",
-         ms / kMotionLogEvery, double(draws) / kMotionLogEvery, double(matched) / kMotionLogEvery, kept,
-         kMotionLogEvery);
-    *this = {.resolves = resolves};
 }
 
 void MultiplyMatrix(const float a[16], const float b[16], float out[16]) {

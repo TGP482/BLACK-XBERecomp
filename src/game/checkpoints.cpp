@@ -98,8 +98,7 @@ void Write() {
     out.close();
     std::error_code error;
     if (out) fs::rename(fresh, file, error);
-    if (out && !error) LOGR("save: mission %u, difficulty %u, unit %u", save.mission, save.difficulty, save.unit);
-    else LOGE("save: %s not written", file.string().c_str());
+    if (!out || error) LOGE("save: %s not written", file.string().c_str());
 }
 
 void Drop() {
@@ -187,7 +186,6 @@ X86_FUNC(sub_0020DE00) {
         return;
     }
     const Save save = Kept().version ? Kept() : FurthestMission();
-    LOGR("save: continue mission %u, difficulty %u, unit %u", save.mission, save.difficulty, save.unit);
     uint32_t game = R32(kGame);
     G<uint8_t>(game + kGameMission) = uint8_t(save.mission);
     G<uint8_t>(game + kGameUnit) = kFirstUnit;
@@ -218,7 +216,6 @@ void EnterMission(X86Context&, uint8_t*) {
     W32(kCheckpointUnit, unit);
     W32(kAllowContinue, 1);
     G<uint8_t>(R32(kGame) + kGameUnit) = uint8_t(unit);
-    LOGR("save: resumed at unit %u", unit);
 }
 
 // ebp the world, its objectives loaded and the player not made yet

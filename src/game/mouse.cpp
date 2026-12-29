@@ -11,7 +11,6 @@
 #include "common/menu.h"
 #include "common/mouse_keyboard.h"
 #include "common/options.h"
-#include "core/log.h"
 #include "game/flash.h"
 #include "game/layout.h"
 #include "xdk/hle.h"
@@ -274,7 +273,6 @@ uint32_t Slide(X86Context& ctx, uint32_t row, float x, float y) {
 }
 
 Aim g_aim;
-uint32_t g_logged_page = 0;  // the menu the last log line was for
 
 // the step from the aimed value's row's active value to the aimed value, none when it is not in reach
 uint32_t ValueStep(X86Context& ctx) {
@@ -342,25 +340,16 @@ uint32_t ApplyAim(X86Context& ctx, const Node* buttons, size_t count, uint32_t f
 }
 
 // a page's script objects: the page, its MyMenu and the focused button
-struct MenuPage {
-    const char* name;
-    uint32_t root;
-    uint32_t list;
-    uint32_t focus;
-};
-
 // the input the cursor gives the page this tick
-uint32_t CursorInput(X86Context& ctx, const MenuPage& page, const Pointer& p) {
+uint32_t CursorInput(X86Context& ctx, uint32_t root, uint32_t focus, const Pointer& p) {
     Node buttons[kMaxNodes];
-    size_t count = Reach(ctx, page.focus, kButtonLinks, buttons);
-    if (page.list != g_logged_page) LOGI("menu cursor: page %s, %zu buttons", page.name, count);
-    g_logged_page = page.list;
+    size_t count = Reach(ctx, focus, kButtonLinks, buttons);
     // a click's aim holds while the cursor stays on its button
     if (p.moved || p.click) {
-        Aim over = Point(ctx, buttons, count, Member(ctx, page.root, "MyMap"), p);
+        Aim over = Point(ctx, buttons, count, Member(ctx, root, "MyMap"), p);
         if (p.click || over.button != g_aim.button) g_aim = over;
     }
-    uint32_t input = ApplyAim(ctx, buttons, count, page.focus);
+    uint32_t input = ApplyAim(ctx, buttons, count, focus);
     if (!input && p.down) input = Slide(ctx, buttons[0].members, p.x, p.y);
     return input;
 }
@@ -420,7 +409,7 @@ void Menu(X86Context& ctx, uint32_t ui) {
         return;
     }
     uint32_t input = kNoInput;
-    if (p.moved || p.down || g_aim.button) input = CursorInput(ctx, {name, root, list, focus}, p);
+    if (p.moved || p.down || g_aim.button) input = CursorInput(ctx, root, focus, p);
     if (!input && wheel) {
         ReadyMoveSound(ctx);
         input = wheel > 0 ? kInputUp : kInputDown;

@@ -188,11 +188,7 @@ void UpdateButtons(X86Context& ctx, uint32_t ui, const TitleMenu& title, uint32_
     }
     if (R32(ui + kPageLeaving) || R32(ui + kPageAsked) == 1) return;
     const char* failed = AddButtons(ctx, title, root, holder, lead);
-    if (failed) {
-        ReportOnce(title.page, failed);
-    } else {
-        LOGI("title menu: buttons added to %s", title.page);
-    }
+    if (failed) ReportOnce(title.page, failed);
 }
 
 // as the question is asked, before the page loads and reads its text
@@ -224,7 +220,6 @@ void UpdateConfirm(X86Context& ctx, uint32_t ui, uint32_t root) {
     W32(ui + kMenuInput, 0);
     if (g_quitting) return;
     g_quitting = true;
-    LOGI("quit: closing the window");
     PostMessageW(static_cast<HWND>(app::Window()), WM_CLOSE, 0, 0);
 }
 

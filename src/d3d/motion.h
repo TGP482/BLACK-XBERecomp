@@ -15,7 +15,6 @@ namespace gpu {
 constexpr uint32_t kClearSceneBegin = 0x200;
 constexpr uint32_t kClearSceneCamera = 0x400;  // rects: a MotionCamera
 constexpr uint32_t kClearSceneEnd = 0x800;
-constexpr uint32_t kClearScene = kClearSceneBegin | kClearSceneCamera | kClearSceneEnd;
 
 // a draw without last frame's position: the resolve reprojects the depth there
 constexpr float kNoMotion = 32768.0f;
@@ -72,17 +71,6 @@ struct ScenePass {
     void DepthCopied(const TargetBase& copy, uint64_t presents);
     // vsc a draw's vertex program constants: tested against a copy it moves with it, or a glow on a wall blinks
     void FollowDepth(const TargetBase* depth, float* vsc) const;
-};
-
-// diagnostic: render thread time matching motion draws, their count, matches and passes matched to the frame before
-struct MotionStats {
-    double ms = 0;
-    uint64_t draws = 0;
-    uint64_t matched = 0;
-    uint64_t kept = 0;
-    uint64_t resolves = 0;
-    // after each resolve, logs every kMotionLogEvery
-    void Resolved();
 };
 
 void MultiplyMatrix(const float a[16], const float b[16], float out[16]);

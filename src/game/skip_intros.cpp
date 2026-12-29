@@ -1,7 +1,6 @@
 // SKIP INTROS: the front end opens on the main menu. The logos, press start, the credits and the intro film are never
 // loaded, and what the game took from them is done here: the player's pad, the profile check and the menu music.
 #include "common/options.h"
-#include "core/log.h"
 #include "game/layout.h"
 #include "xdk/hle.h"
 
@@ -35,7 +34,6 @@ void BindController(uint32_t game_object) {
 // ebx the front end, about to ask for its first page; true once the profile check runs in its place
 bool SkipToMenu(X86Context& ctx, uint8_t*) {
     if (!game::Opt().skip_intros || R32(ctx.ebx + kEntry)) return false;
-    LOGI("skip intros: straight to the profile check");
     BindController(R32(kGame));
     G<uint8_t>(ctx.ebx + kMenuMusic) = 1;
     X86Context saved = ctx;

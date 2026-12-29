@@ -877,7 +877,6 @@ private:
     // the camera's pass, its draws' last constants, its motion target and TAA's histories
     ScenePass pass_;
     MotionHistory motion_history_;
-    MotionStats motion_stats_;
     Image motion_;
     Image history_[2];
     uint32_t taa_now_ = 0;   // TAA writes history_[taa_now_] next
@@ -2182,7 +2181,6 @@ void VulkanBackend::SceneBegin(const State& s) {
     uint32_t phases = uint32_t(std::ceil(kTaaPhases * ratio * ratio));
     bool keep = pass_.Begin(s.rt.data, *rt, presents_, phases);
     motion_history_.Begin(keep);
-    motion_stats_.kept += keep ? 1 : 0;
     VkClearColorValue none{};
     none.float32[0] = none.float32[1] = kNoMotion;
     ClearImage(motion_, none);
@@ -2224,7 +2222,6 @@ bool VulkanBackend::WantsMotion(const State& s, const Assembled& a) const {
 // jitter; the upload ring keeps a frame's uploads until kFrames presents later
 void VulkanBackend::PushMotionConstants(const State& s, const DrawShaders& sh, const DrawConstants& c,
                                         uint64_t signature, const Bindings& b) {
-    auto t = PerfClock::now();
     const void* now = sh.prog ? static_cast<const void*>(s.vsc.data()) : c.wvp;
     uint32_t size = sh.prog ? sizeof(s.vsc) : sizeof(c.wvp);
     const auto* bytes = static_cast<const uint8_t*>(now);
@@ -2247,9 +2244,6 @@ void VulkanBackend::PushMotionConstants(const State& s, const DrawShaders& sh, c
     w.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     w.pBufferInfo = infos;
     vkCmdPushDescriptorSetKHR(Cmd(), VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &w);
-    motion_stats_.ms += PerfMs(t);
-    motion_stats_.draws++;
-    motion_stats_.matched += last ? 1 : 0;
 }
 
 // the scene, last frame's history, the motion and the depth into the next history, which then takes the scene's
@@ -2272,7 +2266,6 @@ void VulkanBackend::ResolveTaa(const State& s, Target& rt, Target& ds) {
     Sharpen(out, out, shift, rt);
     taa_now_ ^= 1;
     taa_last_ = presents_ + 1;
-    motion_stats_.Resolved();
 }
 
 // TAA's or FSR's frame into out through AMD CAS, alpha from alpha_src shift uv over

@@ -111,9 +111,7 @@ void CheckpointRows(X86Context& ctx, uint8_t*) {
 bool StartFromCheckpoint(X86Context& ctx, uint8_t*) {
     if (!g_asked) return false;
     g_asked = false;
-    uint32_t unit = R32(kCheckpointUnit);
-    G<uint8_t>(ctx.edi + kGameUnit) = uint8_t(unit);
-    LOGR("load checkpoint: unit %u", unit);
+    G<uint8_t>(ctx.edi + kGameUnit) = G<uint8_t>(kCheckpointUnit);
     return true;
 }
 

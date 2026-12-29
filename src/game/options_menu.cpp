@@ -612,8 +612,6 @@ void Build(X86Context& ctx, const Host& host, uint32_t root, uint32_t holder, ui
         p.mode = g_last;
     }
     p.failed = !(p.mode ? Rows(ctx, root, holder, menu) : Entries(ctx, root, holder));
-    const char* shown = p.mode ? kCaptions[p.mode - 1] : "buttons";
-    LOGI("options menu: %s, %s%s", host.page, shown, p.failed ? ", failed" : "");
     if (!p.failed && !p.mode && g_last) Focus(ctx, p.entry[g_last - 1]);
     size_t at = size_t(std::find(p.rows.begin(), p.rows.end(), back) - p.rows.begin());
     if (!p.failed && back && at < p.slots) Focus(ctx, p.name[at]);
