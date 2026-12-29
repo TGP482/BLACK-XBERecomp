@@ -51,11 +51,13 @@ This port was created using the [Xbox XBE Recomp](https://github.com/TGP482/Xbox
 - **Sprint** - Adds a sprinting mechanic to the game, off by default.
 - **Leaning** - Adds leaning left and right with the keyboard and mouse, off by default.
 - **Aim Down Sights** - Raises the gun to the eye when aiming, off by default.
+- **Silver Weapons** - Lets you turn off the silver weapons and unlimited ammo unlocked by finishing the game.
 
 ### General
 - **Skip Intro** - Skips the intro logos.
 - **Pause On Focus Loss** - Pauses the game and its sound while the window is in the background or minimized.
 - **Checkpoint Saving** - Keeps your last checkpoint after closing the game, and lets you load it from the main menu or pause menu.
+- **Voice Volume** - Adjusts the volume of dialogue and radio communications.
 
 ### Miscellaneous
 - **Custom Menu Cursor** - Place a `cursor.png` (or `cursor.dds`) beside the exe to replace the Windows arrow in the game's menus.

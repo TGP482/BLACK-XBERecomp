@@ -293,6 +293,9 @@ void DrawListRoom(X86Context&, uint8_t*) {
 // reload animations start the screen blur
 bool ReloadBlur(X86Context&, uint8_t*) { return game::Opt().reload_blur; }
 
+// a mission loading: true loads it as a profile without the silver guns and the M16A2 would
+bool NormalWeapons(X86Context&, uint8_t*) { return !game::Opt().silver_weapons; }
+
 // A or Start on any pad, or the left mouse button, on the press
 static bool SkipPressed() {
     static bool held = true;

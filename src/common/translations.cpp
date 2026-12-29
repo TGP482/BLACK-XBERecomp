@@ -99,6 +99,7 @@ constexpr Entry kEntries[] = {
     {"STRAFE LEFT", {u"Pas latéral à gauche", u"Seitwärts nach links", u"Spostamento laterale a sinistra", u"Desplazamiento lateral a la izquierda"}},
     {"STRAFE RIGHT", {u"Pas latéral à droite", u"Seitwärts nach rechts", u"Spostamento laterale a destra", u"Desplazamiento lateral a la derecha"}},
     {"WALK", {u"Marcher", u"Gehen", u"Cammina", u"Caminar"}},
+    {"SILVER WEAPONS", {u"Armes en argent", u"Silberne Waffen", u"Armi d'argento", u"Armas de plata"}},
     {"SPRINT", {u"Sprinter", u"Sprinten", u"Scatto", u"Esprintar"}},
     {"LEANING", {u"Se pencher", u"Lehnen", u"Sporgersi", u"Inclinarse"}},
     {"LEAN LEFT", {u"Se pencher à gauche", u"Nach links lehnen", u"Sporgiti a sinistra", u"Inclinarse a la izquierda"}},

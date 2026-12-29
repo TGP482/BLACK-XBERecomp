@@ -56,6 +56,7 @@ struct Options {
     bool sprint = false;  // sprint.cpp
     bool lean = false;  // lean.cpp, keyboard and mouse
     bool aim_down_sights = false;  // sights.cpp
+    bool silver_weapons = true;  // off: guns stay normal with normal ammunition, unlocked or not
     bool menu_animations = true;  // off: menu pages and the pause menu change without sliding in and out
     std::map<std::string, std::string> keys;  // action id to key names, absent is the default
 };

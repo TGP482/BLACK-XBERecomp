@@ -289,6 +289,7 @@ const app::GameInfo app::kGame = {
                 {"sprint", &game::Opt().sprint, nullptr},
                 {"lean", &game::Opt().lean, nullptr},
                 {"aim_down_sights", &game::Opt().aim_down_sights, nullptr},
+                {"silver_weapons", &game::Opt().silver_weapons, nullptr},
                 {"menu_animations", &game::Opt().menu_animations, nullptr}},
     .load = game::Load,
     .save = game::Save,

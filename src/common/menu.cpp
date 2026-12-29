@@ -142,7 +142,7 @@ enum RowId { kDisplayMode, kResolution, kRenderResolution, kMaxFps, kVsync, kFps
              kGyroCalibrate, kColourBlind, kSensitivityVertical, kAimHorizontal, kAimVertical, kInvertMouseX,
              kControllerVertical, kPadAimHorizontal, kPadAimVertical, kInvertPadX, kTextureReplacement,
              kTextureDumping, kDumpFormat, kDeadZone, kRenderer, kSprint, kAimDownSights, kLean,
-             kVoiceVolume };
+             kVoiceVolume, kSilverWeapons };
 
 using rows::Kind;
 using rows::Row;
@@ -173,6 +173,7 @@ constexpr Row kSettingsRows[] = {
     {Kind::Value, kSprint, "SPRINT"},
     {Kind::Value, kLean, "LEANING"},
     {Kind::Value, kAimDownSights, "AIM DOWN SIGHTS"},
+    {Kind::Value, kSilverWeapons, "SILVER WEAPONS"},
     {Kind::Heading, -1, "GENERAL"},
     {Kind::Value, kSkipIntros, "SKIP INTROS"},
     {Kind::Value, kMenuAnimations, "MENU ANIMATIONS"},
@@ -239,6 +240,7 @@ bool* ToggleFlag(Settings& s, int id) {
         case kSprint: return &o.sprint;
         case kLean: return &o.lean;
         case kAimDownSights: return &o.aim_down_sights;
+        case kSilverWeapons: return &o.silver_weapons;
         case kSkipIntros: return &o.skip_intros;
         case kMenuAnimations: return &o.menu_animations;
         case kPauseOnFocusLoss: return &o.pause_on_focus_loss;

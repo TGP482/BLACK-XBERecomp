@@ -1,6 +1,9 @@
-// Sprint: a burst of speed that runs out and comes back with rest, the gun held low and across the view
+// Sprint: a burst of speed that runs out and comes back with rest. The gun is carried part way through the game's own
+// animation of putting it away
 #include <algorithm>
 #include <cmath>
+#include <iterator>
+#include <string_view>
 
 #include "common/options.h"
 #include "game/gun.h"
@@ -23,15 +26,21 @@ constexpr uint32_t kInputBlack = 0x44 + 20 * 4;  // the one button the game leav
 // player
 constexpr uint32_t kPlayerView = 0xD0;  // what the camera copies: left, up, forward, the eye
 constexpr uint32_t kPlayerWeapon = 0x29C;
+constexpr uint32_t kPlayerAnimation = 0x328;
 constexpr uint32_t kPlayerState = 0x384;
 constexpr uint32_t kNoView = 2;  // in this state the game leaves the view as it was
 constexpr uint32_t kPlayerGunMatrix = 0x420;  // in the view: x left, y up, z forward
-// weapon
-constexpr uint32_t kWeaponState = 0xD8;  // 0 when nothing is going on
-constexpr uint32_t kWeaponEntry = 0xE8;  // in the weapon table
-constexpr uint32_t kEntryType = 0x1C;
-constexpr uint32_t kPistol = 1;
-constexpr uint32_t kMagnum = 18;
+constexpr uint32_t kWeaponState = 0xD8;       // 0 when nothing is going on, its id is at +0
+// animation controller: +0 its character
+constexpr uint32_t kAnimationClip = 0x54;
+constexpr uint32_t kAnimationName = 0x5C;  // of the one that plays
+constexpr uint32_t kAnimationRule = 0x90;  // what may follow it, +0 its kind
+constexpr uint32_t kKindMoving = 2;        // 1 standing
+constexpr uint32_t kPutAway = 7;           // a weapon's request, 0 none
+// what plays the clip, in 60ths of a second
+constexpr uint32_t kClipTime = 0x14;
+constexpr uint32_t kClipLastTime = 0x18;
+constexpr uint32_t kClipLength = 0x1C;
 
 constexpr float kLongest = 7.0f;   // seconds from fully rested
 constexpr float kShortest = 1.0f;  // rested this long before the next one, a second of rest buys a second
@@ -39,24 +48,36 @@ constexpr float kSpeed = 1.5f;     // times running
 constexpr float kSideways = 0.667f;
 constexpr float kForward = 105.0f / 127.0f;  // the stick has to be pushed this far ahead
 
-constexpr float kLowerTime = 0.3f;
-constexpr float kRaiseTime = 0.25f;
+// how far each gun goes into its animation, by weapon id
+constexpr float kCarry[] = {
+    14,  // DC3 Elite
+    16,  // Spaz
+    18,  // Walther 2000
+    12,  // Uzi
+    18,  // G36C
+    24,  // AK47
+    34,  // RPG
+    14,  // M203
+    12,  // Mac 10
+    16,  // P90
+    34,  // M249
+    14,  // Magnum
+    30,  // M16A2
+    14,  // Remington
+    10,  // Glock
+    12,  // MP5
+    30,  // M16A2 with the M203
+};
+
 constexpr float kStride = 0.7f;  // seconds for a step with each foot
 constexpr float kEyeSide = 0.17f;  // metres the eye moves each way
 constexpr float kEyeLift = 0.08f;
 
-// How a gun is carried, in degrees and metres. The swing goes side to side with the steps, positive to the right
-struct Carry {
-    float yaw;  // to the left
-    float yaw_swing;
-    float pitch;  // down
-    float pitch_swing;
-    float move[3];  // left, up, forward
-    float swing;
-    float bounce;
-};
-constexpr Carry kLongGun = {50, 0, 28, -4, {-0.02f, -0.06f, 0.05f}, 0.07f, 0.02f};  // across the body
-constexpr Carry kHandgun = {15, 8, 0, 0, {0, -0.11f, 0}, 0.05f, 0.02f};  // low and still pointing ahead
+// the game's sway of a running gun, five times over
+constexpr float kGunSide = 0.018f;
+constexpr float kGunLift = 0.01f;
+constexpr float kGunYaw = 2;  // degrees
+constexpr float kGunPitch = 1.5f;
 
 static bool g_sprinting;
 static bool g_asked;     // SprintInput ran this frame, it does not in scripted scenes
@@ -64,6 +85,17 @@ static bool g_released;  // the button came up since the last start
 static float g_left = kLongest;
 static float g_lowered;  // 0 the gun is up, 1 all the way down
 static float g_stride;   // 0 to 1
+static bool g_carried;   // the put away animation plays for us
+static bool g_blend;     // the animation after it blends in
+static uint32_t g_idle_rule;
+
+static float Low() { return g_lowered * g_lowered * (3 - 2 * g_lowered); }
+
+static float CarryLength() {
+    uint32_t weapon = R32(Player() + kPlayerWeapon);
+    uint32_t id = weapon ? G<uint8_t>(weapon) : 0;
+    return kCarry[id < std::size(kCarry) ? id : 0];
+}
 
 // The player's move, esi the controller. xmm0 top speed, esp+0xC and esp+0x10 the speeds sideways and ahead,
 // ebp+8 the stick ahead
@@ -95,9 +127,56 @@ static void UpdateSprint(float dt) {
     g_sprinting = g_sprinting && g_asked;
     g_asked = false;
     g_left = std::clamp(g_left + (g_sprinting ? -dt : dt), 0.0f, kLongest);
-    float step = g_sprinting ? dt / kLowerTime : -dt / kRaiseTime;
-    g_lowered = std::clamp(g_lowered + step, 0.0f, 1.0f);
+    float step = dt * 60 / CarryLength();
+    g_lowered = std::clamp(g_lowered + (g_sprinting && g_carried ? step : -step), 0.0f, 1.0f);
     g_stride = g_lowered > 0 ? std::fmod(g_stride + dt / kStride, 1.0f) : 0.0f;
+}
+
+static bool PutAwayPlays(uint32_t animation) {
+    std::string_view name = &G<char>(animation + kAnimationName);
+    return name.ends_with("_103") || name.ends_with("_174");  // 174 with an empty magazine
+}
+
+// esi a character, eax the request of its weapon
+void SprintAnimation(X86Context& ctx, uint8_t*) {
+    if (ctx.esi != Player()) return;
+    uint32_t animation = R32(ctx.esi + kPlayerAnimation);
+    uint32_t weapon = R32(ctx.esi + kPlayerWeapon);
+    uint32_t rule = R32(animation + kAnimationRule);
+    bool ready = weapon && !R32(weapon + kWeaponState) && !R32(ctx.eax);
+    if (!g_carried && g_sprinting && ready && rule && R32(rule) <= kKindMoving) {
+        g_carried = true;
+        g_idle_rule = rule;
+    }
+    if (!g_carried) return;
+    if (ready && (g_sprinting || g_lowered > 0)) {
+        static const uint32_t request = mem::AllocSystem(0x14);
+        W32(request, kPutAway);
+        ctx.eax = request;
+        return;
+    }
+    g_carried = false;
+    // changing weapons goes on from here, anything else has to be let in: nothing follows this animation by itself
+    if (R32(ctx.eax) == kPutAway || !PutAwayPlays(animation)) return;
+    W32(animation + kAnimationRule, g_idle_rule);
+    uint32_t clip = R32(animation + kAnimationClip);
+    G<float>(clip + kClipLength) = G<float>(clip + kClipTime) + 1;  // it stays put as it blends out
+    g_blend = true;
+}
+
+// ebp an animation controller about to start an animation, al set to blend it in
+void SprintBlend(X86Context& ctx, uint8_t*) {
+    if (!g_blend || R32(ctx.ebp) != Player()) return;
+    ctx.eax |= 1;
+    g_blend = false;
+}
+
+// esi an animation controller, edx its clip, esp+0 the time it is about to move on by
+void SprintClip(X86Context& ctx, uint8_t*) {
+    if (!g_carried || R32(ctx.esi) != Player() || !PutAwayPlays(ctx.esi)) return;
+    G<float>(ctx.edx + kClipTime) = CarryLength() * Low();
+    G<float>(ctx.edx + kClipLastTime) = CarryLength() * Low();
+    G<float>(ctx.esp) = 0;
 }
 
 // The eye moves with the steps and the gun with it. The view is made anew each frame, so nothing adds up
@@ -114,22 +193,18 @@ static void ShakeView(uint32_t player, float low, float swing) {
 void SprintGun(X86Context& ctx, uint8_t*) {
     UpdateSprint(G<float>(R32(kWorld) + kTimerDt));
     if (g_lowered <= 0) return;
-    float low = g_lowered * g_lowered * (3 - 2 * g_lowered);
+    float low = Low();
     float swing = std::cos(g_stride * 6.2831853f);
     float bounce = std::cos(g_stride * 12.566371f);  // twice a stride, lowest at both ends of the swing
     ShakeView(ctx.ebx, low, swing);
-    uint32_t type = R32(R32(R32(ctx.ebx + kPlayerWeapon) + kWeaponEntry) + kEntryType);
-    const Carry& carry = type == kPistol || type == kMagnum ? kHandgun : kLongGun;
-    float pitch = (carry.pitch + carry.pitch_swing * swing) * low;
-    float yaw = (carry.yaw + carry.yaw_swing * swing) * low;
     const float grip[3] = {-0.1f, -0.15f, 0.35f};  // turns about this point, metres from the eye
-    const float move[3] = {carry.move[0] - carry.swing * swing, carry.move[1] - carry.bounce * bounce, carry.move[2]};
+    const float move[3] = {-kGunSide * swing, -kGunLift * bounce, 0};
     for (uint32_t row = 0; row < 4; row++) {
         float* v = &G<float>(ctx.ebx + kPlayerGunMatrix + row * 16);
         bool position = row == 3;
         for (int i = 0; position && i < 3; i++) v[i] -= grip[i];
-        Turn(v[1], v[2], pitch);
-        Turn(v[2], v[0], yaw);
+        Turn(v[1], v[2], kGunPitch * bounce * low);
+        Turn(v[2], v[0], -kGunYaw * swing * low);
         for (int i = 0; position && i < 3; i++) v[i] += grip[i] + move[i] * low;
     }
 }
