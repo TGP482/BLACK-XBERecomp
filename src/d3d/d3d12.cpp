@@ -1055,6 +1055,7 @@ bool D3D12Backend::DepthCopy(const State& s) {
     Transition(dst.res.Get(), dst.state, D3D12_RESOURCE_STATE_DEPTH_WRITE);
     if (!DepthPass(from, 1, Cpu(dsv_heap_.Get(), dst.view, dsv_inc_), dst.w, dst.h, Ms(dst))) return false;
     dst.drawn = true;
+    pass_.DepthCopied(dst, presents_);
     return true;
 }
 
@@ -1241,7 +1242,7 @@ void D3D12Backend::SceneBegin(const State& s) {
     float ratio = fsr_pass_ ? scale_ / scene_scale_ : 1.0f;
     uint32_t phases = uint32_t(std::ceil(kTaaPhases * ratio * ratio));
     // a match's constants are read where last frame uploaded them
-    bool keep = pass_.Begin(s.rt.data, presents_, phases);
+    bool keep = pass_.Begin(s.rt.data, *rt, presents_, phases);
     motion_history_.Begin(keep);
     motion_stats_.kept += keep ? 1 : 0;
     Transition(scene_[0].Get(), scene_state_[0], D3D12_RESOURCE_STATE_RENDER_TARGET);
@@ -2282,6 +2283,7 @@ void D3D12Backend::UploadConstants(const State& s, const DrawShaders& sh, const 
                                    GuestExtent size, DrawConstants& c) {
     Alloc vc = Upload(sizeof(s.vsc), 256);
     std::memcpy(vc.cpu, s.vsc.data(), sizeof(s.vsc));
+    pass_.FollowDepth(bound_ds_, reinterpret_cast<float*>(vc.cpu));
     Alloc dc = Upload(sizeof(DrawConstants), 256);
     FillSurfaceConstants(s, size, c);
     FillFogConstants(s, c);

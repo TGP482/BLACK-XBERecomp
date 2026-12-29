@@ -1144,7 +1144,7 @@ void D3D11Backend::SceneBegin(const State& s) {
     pass_.open = false;
     Target* rt = game::Temporal() ? EnsureTarget(s.rt, false) : nullptr;
     if (!rt || rt->samples != 1 || !EnsureSceneTargets(rt->w, rt->h)) return;
-    bool keep = pass_.Begin(s.rt.data, presents_);
+    bool keep = pass_.Begin(s.rt.data, *rt, presents_);
     motion_history_.Begin(keep);
     motion_stats_.kept += keep ? 1 : 0;
     const float none[4] = {kNoMotion, kNoMotion, 0, 0};
@@ -1255,6 +1255,7 @@ bool D3D11Backend::DepthCopy(const State& s) {
     if (cap_.file) fprintf(cap_.file, "%04u depth copy %08X to %08X\n", cap_.i++, src.data, dst.data);
     if (!DepthPass(from.srv, false, dst.dsv.Get(), dst.w, dst.h)) return false;
     MarkDrawn(dst);
+    pass_.DepthCopied(dst, presents_);
     return true;
 }
 
@@ -1695,7 +1696,9 @@ void D3D11Backend::UploadConstants(const State& s, const DrawShaders& sh, const 
         FillTransformConstants(s, size, c);
         FillLightConstants(s, sh.fk, c);
     }
-    WriteConstants(vsc_cb_.Get(), s.vsc.data(), sizeof(s.vsc));
+    auto vsc = s.vsc;
+    pass_.FollowDepth(bound_ds_, vsc[0].data());
+    WriteConstants(vsc_cb_.Get(), vsc.data(), sizeof(vsc));
     WriteConstants(dc_cb_.Get(), &c, sizeof(c));
     ID3D11Buffer* cbs[2] = {vsc_cb_.Get(), dc_cb_.Get()};
     ctx_->VSSetConstantBuffers(0, 2, cbs);

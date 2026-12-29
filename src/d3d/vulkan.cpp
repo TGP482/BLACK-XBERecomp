@@ -2180,7 +2180,7 @@ void VulkanBackend::SceneBegin(const State& s) {
     // FSR's eight phases for each output pixel a scene pixel covers
     float ratio = fsr_pass_ ? scale_ / scene_scale_ : 1.0f;
     uint32_t phases = uint32_t(std::ceil(kTaaPhases * ratio * ratio));
-    bool keep = pass_.Begin(s.rt.data, presents_, phases);
+    bool keep = pass_.Begin(s.rt.data, *rt, presents_, phases);
     motion_history_.Begin(keep);
     motion_stats_.kept += keep ? 1 : 0;
     VkClearColorValue none{};
@@ -2401,6 +2401,7 @@ bool VulkanBackend::DepthCopy(const State& s) {
     if (cap_.file) fprintf(cap_.file, "%04u depth copy %08X to %08X\n", cap_.i++, src.data, dst.data);
     if (!DepthPass(*from, dst.img)) return false;
     MarkDrawn(dst);
+    pass_.DepthCopied(dst, presents_);
     return true;
 }
 
@@ -2826,6 +2827,7 @@ bool VulkanBackend::UploadConstants(const State& s, const DrawShaders& sh, const
     Alloc dc = Upload(sizeof(c), ubo_align_);
     if (!vc.cpu || !dc.cpu) return false;
     std::memcpy(vc.cpu, s.vsc.data(), sizeof(s.vsc));
+    pass_.FollowDepth(bound_ds_, reinterpret_cast<float*>(vc.cpu));
     std::memcpy(dc.cpu, &c, sizeof(c));
     b.cb[0] = {vc.buffer, vc.offset, sizeof(s.vsc)};
     b.cb[1] = {dc.buffer, dc.offset, sizeof(c)};

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "gpu/state.h"
+#include "gpu/target.h"
 
 namespace gpu {
 
@@ -61,11 +62,16 @@ struct ScenePass {
     uint64_t flushed = UINT64_MAX;  // presents at the last flush that reused that frame's constant uploads
     uint32_t jitters = 0;
     float jitter[2] = {};  // host pixels the pass's draws are offset by
+    float share[2] = {};   // the same out of the pass's size
+    std::vector<uint32_t> depth_copies;  // copies made of its depth, which has the jitter in it
     // opens the pass with the next of phases jitters; true when last frame's draws can be matched: the pass before
     // was the frame before, which never flushed
-    bool Begin(uint32_t rt_data, uint64_t presents, uint32_t phases = kTaaPhases);
+    bool Begin(uint32_t rt_data, const TargetBase& target, uint64_t presents, uint32_t phases = kTaaPhases);
     void Camera(uint32_t count, const uint8_t* rects);
     void End();
+    void DepthCopied(const TargetBase& copy, uint64_t presents);
+    // vsc a draw's vertex program constants: tested against a copy it moves with it, or a glow on a wall blinks
+    void FollowDepth(const TargetBase* depth, float* vsc) const;
 };
 
 // diagnostic: render thread time matching motion draws, their count, matches and passes matched to the frame before
