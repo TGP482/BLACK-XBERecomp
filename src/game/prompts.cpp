@@ -69,11 +69,21 @@ constexpr std::string_view kConsoleWords[][2] = {
     {"Xbox", "PC"},
 };
 
+// "hold (X) to swap" and to pick up: a key does it on the press
+constexpr std::string_view kHoldWords[][2] = {
+    {"hold %s", "press %s"},
+    {"Maintenez %s", "Appuyez sur %s"},
+    {"%s festhalten", "%s drücken"},
+    {"Premi senza rilasciare %s", "Premi %s"},
+    {"Mantener presionado %s", "Pulsa %s"},
+};
+
 // a string as this PC words it, on the keyboard with its keys; empty when it stays
 std::string Wording(uint32_t id, const std::string& pad, bool keyboard) {
     std::string text = pad;
     for (const auto& [from, to] : kConsoleWords) Replace(text, from, to);
     if (!keyboard) return text == pad ? std::string() : text;
+    for (const auto& [from, to] : kHoldWords) Replace(text, from, to);
     if (id == kConfirm) text = "(ENTER) " + text;
     else if (id == kBack || id == kBackspace) text = "(ESC) " + text;
     else if (std::find(std::begin(kPressStart), std::end(kPressStart), id) != std::end(kPressStart)) {
