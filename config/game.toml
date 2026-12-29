@@ -839,6 +839,11 @@ at = 0x1EE191
 call = "NormalWeapons"
 on_true = 0x1EE1F8
 
+# src/game/gun_sounds.cpp
+[[hook]]
+at = 0x1D5028
+call = "SilverGunSounds"
+
 # src/game/sprint.cpp
 [[hook]]
 at = 0x1CC539
