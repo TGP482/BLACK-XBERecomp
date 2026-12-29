@@ -21,6 +21,7 @@ uint32_t OptionsText(uint32_t id);  // options_menu.cpp
 uint32_t CheckpointText(uint32_t id);  // load_checkpoint.cpp
 uint32_t MissionText(uint32_t id);  // checkpoints.cpp
 uint32_t SaveName(uint32_t id);  // profile_messages.cpp
+uint32_t SprintText(uint32_t id);  // sprint_bind.cpp
 bool Translated();  // language.cpp
 }
 
@@ -145,6 +146,10 @@ X86_FUNC(sub_001F3A80) {
     }
     if (uint32_t name = game::SaveName(id)) {
         ctx.eax = name;
+        return;
+    }
+    if (uint32_t text = game::SprintText(id)) {
+        ctx.eax = text;
         return;
     }
     if (!ctx.eax) return;

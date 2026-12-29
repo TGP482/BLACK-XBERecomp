@@ -869,6 +869,19 @@ call = "SprintClip"
 at = 0x17B1EF
 call = "SprintBlend"
 
+# src/game/sprint_bind.cpp
+[[hook]]
+at = 0x1138AA
+call = "LoadSprintBind"
+
+[[hook]]
+at = 0x12042C
+call = "ChangeSprintBind"
+
+[[hook]]
+at = 0x113740
+call = "KeepSprintBind"
+
 # src/game/load_checkpoint.cpp
 [[hook]]
 at = 0x124374

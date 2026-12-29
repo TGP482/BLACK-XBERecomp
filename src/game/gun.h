@@ -20,7 +20,8 @@ void SwapGun();                  // the player's gun matrix and the one it has a
 }
 
 namespace sprint {
-bool Carrying();  // the gun is held low
+bool Carrying();             // the gun is held low
+bool Held(uint32_t inputs);  // its button, in the pad's inputs
 }
 
 namespace lean {

@@ -22,7 +22,6 @@ constexpr uint32_t kControllerPlayer = 0x8C;
 constexpr uint32_t kControllerPad = 0xA8;
 // pad: +0xC its inputs
 constexpr uint32_t kPadInputs = 0x0C;
-constexpr uint32_t kInputBlack = 0x44 + 20 * 4;  // the one button the game leaves unused in play
 
 // player
 constexpr uint32_t kPlayerView = 0xD0;  // what the camera copies: left, up, forward, the eye
@@ -186,7 +185,7 @@ void SprintInput(X86Context& ctx, uint8_t*) {
     bool busy = G<uint8_t>(c + kControllerCrouch) || G<uint8_t>(c + kControllerFire) ||
                 G<uint8_t>(c + kControllerAim) || !weapon || Busy(weapon) || lean::Leaning();
     bool able = game::Opt().sprint && !busy && G<float>(ctx.ebp + 8) >= kForward;
-    bool held = G<float>(R32(R32(c + kControllerPad) + kPadInputs) + kInputBlack) > 0.1f;
+    bool held = sprint::Held(R32(R32(c + kControllerPad) + kPadInputs));
     if (!held) g_released = true;
     if (g_sprinting) {
         g_sprinting = able && g_left > 0;

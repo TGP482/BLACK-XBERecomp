@@ -18,7 +18,6 @@ constexpr uint32_t kPads = 0x2D45E8;
 constexpr uint32_t kFirstController = 0x518;  // in the pads
 constexpr uint32_t kControllerBound = 8;
 constexpr uint32_t kGameController = 0x21060;  // the player's, in the game object
-constexpr uint32_t kActionMap = 0x2F3BD4;
 constexpr uint32_t kGameActionMap = 0x20174;
 
 constexpr uint32_t kBootCheckProfile = 0x113550;  // press start's own confirm: finds and loads the profile

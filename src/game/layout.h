@@ -18,6 +18,8 @@ constexpr uint32_t kFrontEnd = 0x20220;
 constexpr uint32_t kFilmPlayer = 0x4C;      // in the front end
 constexpr uint32_t kCurrentFilm = 0x2042C;  // the front end's +0x20C
 
+constexpr uint32_t kActionMap = 0x2F3BD4;  // the pad input each action is on
+
 // the mission's last checkpoint
 constexpr uint32_t kHasCheckpoint = 0x2F3BF8;   // byte
 constexpr uint32_t kCheckpointUnit = 0x2A7EDC;  // the unit after it
