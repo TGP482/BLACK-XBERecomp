@@ -7,6 +7,10 @@
 struct ID3D12Device;
 struct ID3D12GraphicsCommandList;
 struct ID3D12Resource;
+struct VkDevice_T;
+struct VkPhysicalDevice_T;
+struct VkCommandBuffer_T;
+struct VkImage_T;
 
 namespace fsr {
 
@@ -14,6 +18,9 @@ namespace fsr {
 void Load();
 // the device made: what this GPU supports
 void SetDevice(ID3D12Device* dev);
+// Vulkan's, with its vkGetDeviceProcAddr; FSR's shaders are then built as SPIR-V
+void SetDevice(VkDevice_T* dev, VkPhysicalDevice_T* gpu, void* get_device_proc);
+bool OnVulkan();
 // before the device goes
 void Shutdown();
 
@@ -46,12 +53,14 @@ inline float SceneFraction(uint32_t percent) {
 constexpr uint32_t kMinPercent = 33;
 constexpr uint32_t kMaxPercent = 100;
 
-// a resource as FSR reads or writes it
+// a resource as FSR reads or writes it: Direct3D's res with the typed DXGI_FORMAT of a typeless one, 0 for its own;
+// on Vulkan image with its VkFormat
 struct Image {
     ID3D12Resource* res = nullptr;
-    uint32_t format = 0;  // the typed DXGI_FORMAT of a typeless resource, 0 for its own
+    uint32_t format = 0;
     uint32_t w = 0;
     uint32_t h = 0;
+    VkImage_T* image = nullptr;
 };
 
 // one upscale: the scene drawn at the render resolution into output's size
@@ -65,7 +74,9 @@ struct Frame {
     bool reset = false;    // nothing carries over from the last frame
 };
 
-// on the render thread's list, inputs readable by shaders and output in unordered access; false when not run
+// on the render thread's list, inputs readable by shaders and output in unordered access; false when not run.
+// Vulkan: inputs in VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, output in VK_IMAGE_LAYOUT_GENERAL
 bool Upscale(ID3D12GraphicsCommandList* cl, const Frame& f);
+bool Upscale(VkCommandBuffer_T* cmd, const Frame& f);
 
 }  // namespace fsr

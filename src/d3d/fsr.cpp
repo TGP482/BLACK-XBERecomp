@@ -20,6 +20,7 @@
 #include <upscalers/include/ffx_upscale.h>
 
 #include "core/log.h"
+#include "d3d/fsr/vulkan.h"
 
 namespace fsr {
 
@@ -28,6 +29,7 @@ namespace {
 bool g_files = false;  // FSR\shaders is beside the exe
 bool g_sr = false;
 ID3D12Device* g_device = nullptr;
+bool g_vulkan = false;  // the contexts are made on Vulkan's device
 
 ffxContext g_upscale = nullptr;
 uint32_t g_upscale_w = 0;  // the output size it was made for
@@ -49,7 +51,7 @@ bool Available(uint64_t type) {
     ffxQueryDescGetVersions q{};
     q.header.type = FFX_API_QUERY_DESC_TYPE_GET_VERSIONS;
     q.createDescType = type;
-    q.device = g_device;
+    q.device = g_vulkan ? vulkan::Device() : g_device;
     uint64_t count = 0;
     q.outputCount = &count;
     return ffxQuery(nullptr, &q.header) == FFX_API_RETURN_OK && count;
@@ -70,12 +72,12 @@ void Destroy(ffxContext& ctx) {
 bool EnsureUpscale(uint32_t w, uint32_t h) {
     if (g_upscale && g_upscale_w == w && g_upscale_h == h) return true;
     Destroy(g_upscale);
-    ffxCreateBackendDX12Desc backend{};
-    backend.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_DX12;
-    backend.device = g_device;
+    ffxCreateBackendDX12Desc dx12{};
+    dx12.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_DX12;
+    dx12.device = g_device;
     ffxCreateContextDescUpscaleVersion version{};
     version.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE_VERSION;
-    version.header.pNext = &backend.header;
+    version.header.pNext = g_vulkan ? vulkan::Backend() : &dx12.header;
     version.version = FFX_UPSCALER_VERSION;
     ffxCreateContextDescUpscale d{};
     d.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE;
@@ -95,7 +97,8 @@ bool EnsureUpscale(uint32_t w, uint32_t h) {
     return true;
 }
 
-FfxApiResource Resource(const Image& i, uint32_t state) {
+FfxApiResource Resource(const Image& i, uint32_t state, bool written = false) {
+    if (g_vulkan) return vulkan::Resource(i, state, written);
     FfxApiResource r = ffxApiGetResourceDX12(i.res, state);
     if (i.format) r.description.format = ffxApiGetSurfaceFormatDX12(DXGI_FORMAT(i.format));
     return r;
@@ -133,10 +136,21 @@ void SetDevice(ID3D12Device* dev) {
     LOGR("FSR: upscaling %s", g_sr ? "available" : "unavailable");
 }
 
+void SetDevice(VkDevice_T* dev, VkPhysicalDevice_T* gpu, void* get_device_proc) {
+    if (!g_files) return;
+    g_vulkan = true;
+    vulkan::SetDevice(dev, gpu, get_device_proc);
+    g_sr = Available(FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE);
+    LOGR("FSR: upscaling %s on Vulkan", g_sr ? "available" : "unavailable");
+}
+
+bool OnVulkan() { return g_vulkan; }
+
 void Shutdown() {
     if (!g_files) return;
     Destroy(g_upscale);
     g_sr = false;
+    g_vulkan = false;
 }
 
 Status UpscalingStatus() {
@@ -154,7 +168,7 @@ const char* StatusNote(Status s) {
 
 bool Upscaling() { return g_sr; }
 
-bool Upscale(ID3D12GraphicsCommandList* cl, const Frame& f) {
+static bool UpscaleOn(void* cmd, const Frame& f) {
     if (!g_sr || !EnsureUpscale(f.output.w, f.output.h)) return false;
     auto now = std::chrono::steady_clock::now().time_since_epoch();
     uint64_t ns = uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(now).count());
@@ -163,11 +177,11 @@ bool Upscale(ID3D12GraphicsCommandList* cl, const Frame& f) {
     Camera c = CameraOf(f);
     ffxDispatchDescUpscale d{};
     d.header.type = FFX_API_DISPATCH_DESC_TYPE_UPSCALE;
-    d.commandList = cl;
+    d.commandList = cmd;
     d.color = Resource(f.color, FFX_API_RESOURCE_STATE_PIXEL_COMPUTE_READ);
     d.depth = Resource(f.depth, FFX_API_RESOURCE_STATE_PIXEL_COMPUTE_READ);
     d.motionVectors = Resource(f.motion, FFX_API_RESOURCE_STATE_PIXEL_COMPUTE_READ);
-    d.output = Resource(f.output, FFX_API_RESOURCE_STATE_UNORDERED_ACCESS);
+    d.output = Resource(f.output, FFX_API_RESOURCE_STATE_UNORDERED_ACCESS, true);
     d.jitterOffset = {f.jitter[0], f.jitter[1]};
     d.motionVectorScale = {float(f.color.w), float(f.color.h)};
     d.renderSize = {f.color.w, f.color.h};
@@ -184,5 +198,8 @@ bool Upscale(ID3D12GraphicsCommandList* cl, const Frame& f) {
     if (r != FFX_API_RETURN_OK && !std::exchange(logged, true)) LOGE("FSR: upscale failed (result %u)", r);
     return r == FFX_API_RETURN_OK;
 }
+
+bool Upscale(ID3D12GraphicsCommandList* cl, const Frame& f) { return UpscaleOn(cl, f); }
+bool Upscale(VkCommandBuffer_T* cmd, const Frame& f) { return UpscaleOn(cmd, f); }
 
 }  // namespace fsr
