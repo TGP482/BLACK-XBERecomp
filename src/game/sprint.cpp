@@ -110,6 +110,15 @@ constexpr float kLowYaw = 20;    // to the left
 constexpr float kLowSide = 0.03f;
 constexpr float kLowDrop = 0.04f;
 
+// the revolver goes up instead, muzzle to the sky. Only the right arm moves: its loader hangs behind the eye
+constexpr uint32_t kMagnum = 11;
+constexpr uint32_t kRightShoulder = 6;
+constexpr float kRaisedPitch = -76;  // degrees
+constexpr float kRaisedYaw = 25;
+constexpr float kRaisedMove[] = {-0.03f, 0.06f, 0.1f};
+
+constexpr float kGrip[] = {-0.1f, -0.15f, 0.35f};  // the gun turns about this point, metres from the eye
+
 constexpr float kStride = 0.7f;  // seconds for a step with each foot
 constexpr float kSpeedEase = 10;  // a second
 constexpr float kEyeSide = 0.17f;  // metres the eye moves each way
@@ -286,6 +295,7 @@ void SprintClip(X86Context& ctx, uint8_t*) {
 struct Joint {
     float row[4][3];
 };
+constexpr Joint kStill = {{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {0, 0, 0}}};
 
 static Joint ReadJoint(uint32_t at) {
     Joint joint;
@@ -322,6 +332,18 @@ static Joint Mix(Joint a, const Joint& b, float share) {
     return a;
 }
 
+// moves a whole arm from the shoulder, with what its hand holds
+static void MoveArm(uint32_t clip, uint32_t shoulder, const Joint& move) {
+    uint32_t joints = R32(clip + kClipJoints);
+    uint32_t skeleton = R32(R32(clip + kClipSet) + kSetSkeletons) + G<uint16_t>(clip + kClipSkeleton) * 16;
+    uint32_t parents = R32(skeleton + 4);
+    bool arm[64] = {};
+    for (uint32_t i = shoulder; i < std::min<uint32_t>(R32(skeleton), 64); i++) {
+        arm[i] = i == shoulder || arm[R32(parents + i * 8) & 63];
+        if (arm[i]) WriteJoint(joints + i * 64, Times(ReadJoint(joints + i * 64), move));
+    }
+}
+
 static std::map<uint32_t, Joint> g_hands;  // the left wrist from the gun at rest, by weapon id
 static Joint g_pump;                       // the Spaz's, the same way
 static float g_grip = 1;                   // 0 the hand is the game's
@@ -353,15 +375,23 @@ static void HoldGun(uint32_t player, float dt) {
         uint32_t pump = joints + kSpazPump * 64;
         WriteJoint(pump, Mix(ReadJoint(pump), Times(g_pump, gun), g_grip));
     }
-    constexpr Joint kStill = {{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {0, 0, 0}}};
     Joint move = Mix(kStill, Times(Times(Inverse(hand), place->second), gun), g_grip);
-    uint32_t skeleton = R32(R32(clip + kClipSet) + kSetSkeletons) + G<uint16_t>(clip + kClipSkeleton) * 16;
-    uint32_t parents = R32(skeleton + 4);
-    bool arm[64] = {};
-    for (uint32_t i = kLeftShoulder; i < std::min<uint32_t>(R32(skeleton), 64); i++) {
-        arm[i] = i == kLeftShoulder || arm[R32(parents + i * 8) & 63];
-        if (arm[i]) WriteJoint(joints + i * 64, Times(ReadJoint(joints + i * 64), move));
+    MoveArm(clip, kLeftShoulder, move);
+}
+
+static void RaiseRevolver(uint32_t player) {
+    float low = Low();
+    uint32_t clip = R32(R32(player + kPlayerAnimation) + kAnimationClip);
+    if (low <= 0 || WeaponId() != kMagnum || !clip || !R32(clip + kClipJoints)) return;
+    Joint to_grip = kStill;
+    Joint raise = kStill;
+    for (int i = 0; i < 3; i++) {
+        to_grip.row[3][i] = -kGrip[i];
+        raise.row[3][i] = kGrip[i] + kRaisedMove[i] * low;
+        Turn(raise.row[i][1], raise.row[i][2], kRaisedPitch * low);
+        Turn(raise.row[i][2], raise.row[i][0], kRaisedYaw * low);
     }
+    MoveArm(clip, kRightShoulder, Times(to_grip, raise));
 }
 
 // The eye moves with the steps and the gun with it. The view is made anew each frame, so nothing adds up
@@ -379,13 +409,13 @@ static void ShakeView(uint32_t player, float swing) {
 void SprintGun(X86Context& ctx, uint8_t*) {
     float dt = G<float>(R32(kWorld) + kTimerDt);
     HoldGun(ctx.ebx, dt);
+    RaiseRevolver(ctx.ebx);
     UpdateSprint(ctx.ebx, dt);
     if (g_running <= 0) return;
     float low = Low();
     float swing = std::cos(g_stride * 6.2831853f) * g_pace;
     float bounce = std::cos(g_stride * 12.566371f) * g_pace;  // twice a stride, lowest at both ends of the swing
     ShakeView(ctx.ebx, swing);
-    const float grip[3] = {-0.1f, -0.15f, 0.35f};  // turns about this point, metres from the eye
     uint32_t id = WeaponId();
     float further = id == kElite || id == kMac10 ? 1.0f : 0.0f;
     float pitch = kLowPitch * further + kGunPitch * bounce;
@@ -394,9 +424,9 @@ void SprintGun(X86Context& ctx, uint8_t*) {
     for (uint32_t row = 0; row < 4; row++) {
         float* v = &G<float>(ctx.ebx + kPlayerGunMatrix + row * 16);
         bool position = row == 3;
-        for (int i = 0; position && i < 3; i++) v[i] -= grip[i];
+        for (int i = 0; position && i < 3; i++) v[i] -= kGrip[i];
         Turn(v[1], v[2], pitch * low);
         Turn(v[2], v[0], yaw * low);
-        for (int i = 0; position && i < 3; i++) v[i] += grip[i] + move[i] * low;
+        for (int i = 0; position && i < 3; i++) v[i] += kGrip[i] + move[i] * low;
     }
 }
